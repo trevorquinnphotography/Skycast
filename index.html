@@ -89,12 +89,35 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .wk b{display:block;font-size:15px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:3px}
 @media(max-width:600px){.week{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.rate{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.rate p{margin:0 0 8px;font-weight:700;font-size:15px}
+.rbtn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rbtn button{padding:0 4px;font-size:14px;font-weight:600}
+.rbtn button[aria-pressed=true]{color:#fff;border-color:transparent}
+.ev.past{border-color:var(--acc)}
 </style>
 <section class="wrap">
   <h2>Sunrise and sunset colour</h2>
   <p class="mute" style="margin-top:-6px">How likely the clouds are to light up, judged from cloud at each height, low cloud on the horizon toward the sun, and rain. Each forecast model is scored on its own, and the range shows how much they agree.</p>
   <div class="sky" id="sky"></div>
   <div class="week" id="week"></div>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.sum b{display:block;font-size:24px;line-height:1.2}
+.sum span{font-size:13px;color:var(--mute)}
+#logt{width:100%;border-collapse:collapse;font-size:14px}
+#logt th,#logt td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+#logt th{font-size:13px;color:var(--mute);font-weight:600}
+.lacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media(max-width:600px){.sum{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="wrap">
+  <h2>Your sky log</h2>
+  <p class="mute" style="margin-top:-6px">Each sunrise and sunset you rate is saved next to what the forecast said, so you can see how accurate the colour score is. The log is stored in this browser on this device only, so use Export to keep a copy.</p>
+  <div id="log"></div>
 </section>
 
 <style>
@@ -334,27 +357,76 @@ function renderNow(hs){
   ].map(([b,s])=>`<div class="fact"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
   return i;
 }
+/* ---------- sky log (predictions + your ratings) ---------- */
+const RATES=[['Poor',10],['Fair',37],['Good',60],['Vivid',85]];
+let log=store.get('log',{});
+const lkey=(kind,u)=>`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${kind}|${u}`;
+function savePred(e,x){
+  const k=lkey(e.kind,e.u),o=log[k];
+  if(o&&o.rating!=null)return;
+  log[k]={u:e.u,kind:e.kind,tz,place:place.name,lat:+place.lat,lon:+place.lon,rating:null,
+    pred:{score:x.score,min:x.min,max:x.max,n:x.n,l:x.l,m:x.m,h:x.h,hz:x.hz,base:x.base,w:x.w,wd:x.wd,gu:x.gu,w850:x.w850,w300:x.w300},savedAt:Math.round(Date.now()/1000)};
+}
+function pruneLog(){const cut=Date.now()/1000-3*86400;for(const k in log){const o=log[k];if(o.rating==null&&o.u<cut)delete log[k]}}
 function renderSky(){
   if(!sun){$('#sky').innerHTML='<div class="card mute">Loading sunrise and sunset…</div>';$('#week').innerHTML='';return}
   const now=Date.now()/1000;
   const evs=[];sun.rise.forEach((u,i)=>{evs.push({u,kind:'rise'});evs.push({u:sun.set[i],kind:'set'})});
-  const up=evs.filter(e=>e.u>now-1800).sort((a,b)=>a.u-b.u);
-  const card=e=>{const x=skyEvent(e.u,e.kind);const title=(e.kind==='rise'?'Sunrise ':'Sunset ')+hhmm(e.u);const day=dk(e.u)===dk(now)?'Today':dk(e.u)===dk(now+86400)?'Tomorrow':new Date((e.u+tz)*1000).toLocaleDateString('en',{weekday:'long',timeZone:'UTC'});
-    if(!x)return `<div class="card ev"><h3><span>${title}</span><span class="mute">${day}</span></h3><p class="mute">Waiting for cloud data…</p></div>`;
+  evs.sort((a,b)=>a.u-b.u);
+  /* save the latest forecast for every event still ahead (frozen once it passes) */
+  for(const e of evs)if(e.u>now){const x=skyEvent(e.u,e.kind);if(x)savePred(e,x)}
+  pruneLog();store.set('log',log);
+  /* one card for the most recent event (to rate), then the next ones */
+  const past=evs.filter(e=>e.u<=now+900&&e.u>now-86400).slice(-1);
+  const up=evs.filter(e=>e.u>now+900).slice(0,past.length?1:2);
+  const card=e=>{const k=lkey(e.kind,e.u),saved=log[k],isPast=e.u<=now+900;
+    const x=(isPast&&saved?{...saved.pred,why:null}:null)||skyEvent(e.u,e.kind);
+    const title=(e.kind==='rise'?'Sunrise ':'Sunset ')+hhmm(e.u);
+    const day=dk(e.u)===dk(now)?'Today':dk(e.u)===dk(now+86400)?'Tomorrow':dk(e.u)===dk(now-86400)?'Yesterday':new Date((e.u+tz)*1000).toLocaleDateString('en',{weekday:'long',timeZone:'UTC'});
+    const rate=isPast?`<div class="rate"><p>${saved?.rating!=null?'Your rating (tap to change)':'How was it?'}</p><div class="rbtn">${RATES.map(([n,v])=>{const on=saved?.rating===v;return `<button data-rate="${esc(k)}" data-v="${v}" aria-pressed="${on}" ${on?`style="background:${gcol(v)}"`:''}>${n}</button>`}).join('')}</div>${saved?'':'<p class="mute" style="font-weight:400;margin-top:8px">No saved forecast for this one, so your rating is saved with today\'s data.</p>'}</div>`:'';
+    if(!x)return `<div class="card ev"><h3><span>${title}</span><span class="mute">${day}</span></h3><p class="mute">Waiting for cloud data…</p>${rate}</div>`;
     const dir=e.kind==='rise'?az.rise:az.set;
     const lay=(n,hgt,v,c='')=>`<div class="lay ${c}"><span>${n}<br><small class="mute">${hgt}</small></span><div class="bar"><i style="width:${ok(v)?v:0}%"></i></div><b>${ok(v)?Math.round(v)+'%':'–'}</b></div>`;
     const km=imperial?['0–6,500 ft','6,500–20,000 ft','20,000 ft +','~95 mi '+compass(dir)]:['0–2 km','2–6 km','6 km +','~150 km '+compass(dir)];
-    return `<div class="card ev"><h3><span>${title}</span><span class="mute">${day}</span></h3>
+    return `<div class="card ev${isPast?' past':''}"><h3><span>${title}</span><span class="mute">${day}</span></h3>
       <div class="score"><b style="color:${gcol(x.score)}">${x.score}</b><span>${grade(x.score)}</span><span class="mute">${x.n} models: ${x.min}–${x.max}</span></div>
       <div class="meter" role="img" aria-label="Colour score ${x.score} of 100, models range ${x.min} to ${x.max}"><i style="left:${x.min}%;width:${Math.max(1,x.max-x.min)}%"></i><u style="left:${x.score}%"></u></div>
       <div class="layers">${lay('High cloud',km[2],x.h)}${lay('Mid cloud',km[1],x.m)}${lay('Low cloud',km[0],x.l)}${lay('Low on horizon',km[3],x.hz,'hz')}</div>
       <div class="mute" style="font-size:14px">Estimated base of low cloud: ${H(x.base)}</div>
-      <div class="winds"><span>${arrow(x.wd)}Surface ${W(x.w)} ${wu()} ${compass(x.wd)}, gusts ${W(x.gu)}</span>${ok(x.w850)?`<span>${arrow(x.d850)}~1.5 km ${W(x.w850)} ${compass(x.d850)}</span>`:''}${ok(x.w300)?`<span>${arrow(x.d300)}~9 km ${W(x.w300)} ${compass(x.d300)}</span>`:''}</div>
-      <div class="why">${esc(x.why)}</div></div>`};
-  $('#sky').innerHTML=up.slice(0,2).map(card).join('');
+      <div class="winds"><span>${arrow(x.wd)}Surface ${W(x.w)} ${wu()} ${compass(x.wd)}, gusts ${W(x.gu)}</span>${ok(x.w850)?`<span>~1.5 km ${W(x.w850)} ${wu()}</span>`:''}${ok(x.w300)?`<span>~9 km ${W(x.w300)} ${wu()}</span>`:''}</div>
+      ${x.why?`<div class="why">${esc(x.why)}</div>`:''}${rate}</div>`};
+  $('#sky').innerHTML=[...past,...up].map(card).join('');
   $('#week').innerHTML=sun.set.map((s,i)=>{const r=skyEvent(sun.rise[i],'rise'),t=skyEvent(s,'set');const k=dk(s);
     const cell=(x,n)=>x?`<div><span class="dot" style="background:${gcol(x.score)}"></span>${n} ${x.score}</div>`:`<div class="mute">${n} –</div>`;
     return `<div class="wk"><b>${dname(k,i)}</b>${cell(r,'Rise')}${cell(t,'Set')}</div>`}).join('');
+  renderLog();
+}
+function rate(k,v){
+  let o=log[k];
+  if(!o){const [,kind,u]=k.split('|'),x=skyEvent(+u,kind);if(!x)return;savePred({kind,u:+u},x);o=log[k];o.late=true}
+  o.rating=o.rating===v?null:v;o.ratedAt=Math.round(Date.now()/1000);
+  store.set('log',log);renderSky();
+}
+const rated=()=>Object.values(log).filter(o=>o.rating!=null).sort((a,b)=>b.u-a.u);
+const gidx=s=>s>=70?3:s>=50?2:s>=25?1:0;
+function renderLog(){
+  const L=rated();
+  if(!L.length){$('#log').innerHTML='<div class="card mute">No ratings yet. After the next sunrise or sunset, tap how it looked on its card above.</div>';return}
+  const gap=L.map(o=>o.pred.score-o.rating),mae=Math.round(gap.reduce((a,b)=>a+Math.abs(b),0)/L.length),bias=Math.round(gap.reduce((a,b)=>a+b,0)/L.length);
+  const near=Math.round(L.filter(o=>Math.abs(gidx(o.pred.score)-gidx(o.rating))<=1).length/L.length*100);
+  const exact=Math.round(L.filter(o=>gidx(o.pred.score)===gidx(o.rating)).length/L.length*100);
+  const lean=L.length<5?'Rate at least 5 to see a trend':Math.abs(bias)<8?'Scores are about right on average':bias>0?`Scores run ${bias} points too high`:`Scores run ${-bias} points too low`;
+  const fd=o=>new Date((o.u+(o.tz??tz))*1000).toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'});
+  $('#log').innerHTML=`<div class="sum"><div><b>${L.length}</b><span>skies rated</span></div><div><b>${exact}%</b><span>right grade (${near}% within one grade)</span></div><div><b>±${mae}</b><span>average gap in points. ${esc(lean)}</span></div></div>
+    <div class="card scroll"><table id="logt" class="stack"><thead><tr><th>Date</th><th>Event</th><th>Place</th><th>Forecast</th><th>You said</th></tr></thead><tbody>${L.slice(0,30).map(o=>`<tr><td>${fd(o)}</td><td>${o.kind==='rise'?'Sunrise':'Sunset'}</td><td>${esc(o.place)}</td><td><span class="dot" style="background:${gcol(o.pred.score)}"></span>${o.pred.score} ${grade(o.pred.score)}</td><td><span class="dot" style="background:${gcol(o.rating)}"></span>${grade(o.rating)}</td></tr>`).join('')}</tbody></table>
+    ${L.length>30?`<p class="mute">Showing the latest 30 of ${L.length}. Export includes them all.</p>`:''}
+    <div class="lacts"><button id="lexp">Export CSV</button><button id="lcopy">Copy CSV</button><button id="lclr">Clear log</button></div><p class="mute" id="lmsg" aria-live="polite"></p></div>`;
+}
+function csv(){
+  const cols=['date_utc','event','place','lat','lon','forecast_score','models_min','models_max','models_n','low_pct','mid_pct','high_pct','horizon_low_pct','cloud_base_m','wind_kmh','wind_dir','gust_kmh','wind_1500m_kmh','wind_9km_kmh','your_rating','your_grade','rated_without_saved_forecast'];
+  const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
+  const r=v=>ok(v)?Math.round(v):'';
+  return [cols.join(',')].concat(rated().map(o=>{const p=o.pred;return [new Date(o.u*1000).toISOString().slice(0,16),o.kind==='rise'?'sunrise':'sunset',o.place,o.lat,o.lon,p.score,p.min,p.max,p.n,r(p.l),r(p.m),r(p.h),r(p.hz),r(p.base),r(p.w),r(p.wd),r(p.gu),r(p.w850),r(p.w300),o.rating,grade(o.rating),o.late?'yes':'no'].map(q).join(',')})).join('\n');
 }
 function renderStrip(hs,i){
   $('#strip').innerHTML=hs.slice(i,i+24).map((h,j)=>`<div class="hr"><div class="mute">${j?hhmm(h.u):'Now'}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div></div>`).join('');
@@ -403,6 +475,13 @@ function renderAll(){
 
 /* ---------- events ---------- */
 $('#srcs').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;e.target.checked?off.delete(id):off.add(id);store.set('off',[...off]);renderAll()});
+$('#sky').addEventListener('click',e=>{const b=e.target.closest('button[data-rate]');if(b)rate(b.dataset.rate,+b.dataset.v)});
+let clrArmed=false;
+$('#log').addEventListener('click',async e=>{const id=e.target.id,msg=$('#lmsg');
+  if(id==='lexp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));a.download='skycast-sky-log.csv';document.body.appendChild(a);a.click();a.remove()}
+  if(id==='lcopy'){try{await navigator.clipboard.writeText(csv());msg.textContent='Copied. Paste it into a note or email to keep a copy.'}catch{msg.textContent='Copy was blocked by the browser. Try Export instead.'}}
+  if(id==='lclr'){if(!clrArmed){clrArmed=true;e.target.textContent='Tap again to delete all ratings';setTimeout(()=>{clrArmed=false;const b=$('#lclr');if(b)b.textContent='Clear log'},4000);return}
+    for(const k in log)if(log[k].rating!=null)delete log[k];store.set('log',log);clrArmed=false;renderSky()}});
 $('#units').addEventListener('click',()=>{imperial=!imperial;store.set('imperial',imperial);renderAll()});
 for(const [b,r] of [['#r72',72],['#r168',168]])$(b).addEventListener('click',()=>{range=r;$('#r72').setAttribute('aria-pressed',r===72);$('#r168').setAttribute('aria-pressed',r===168);drawChart()});
 const chartObs=new ResizeObserver(()=>drawChart());chartObs.observe($('#chart'));
