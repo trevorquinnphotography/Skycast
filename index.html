@@ -132,6 +132,9 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .hrs div{flex:1;height:34px;border-radius:4px;position:relative}
 .hrs div.moon::after{content:"";position:absolute;left:50%;top:3px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#fff6c8;box-shadow:0 0 4px #fff6c8}
 .hrs.see{margin-top:0}.hrs.see div{height:12px}
+.hrs div.nowh{outline:3px solid var(--acc);outline-offset:1px;z-index:1}
+.hrs.hl{margin:2px 0 0}.hrs.hl span{flex:1;text-align:center;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;min-width:0;overflow:visible;white-space:nowrap}
+.hrs.hl span.nowl{color:var(--acc);font-weight:800}
 .hlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .nfacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:14px;margin-top:10px}
 .nfacts b{display:block;font-size:15px}
@@ -630,7 +633,8 @@ function renderAstro(){
   if(!ns.length){$('#nights').innerHTML='<div class="card mute">Working out darkness times…</div>';$('#nlist').innerHTML='';return}
   const title=n=>{if(n.past)return 'Last night';if(n.start&&n.start<=now)return 'Right now';
     return new Date(Date.parse(n.key+'T12:00:00Z')).toLocaleDateString('en',{weekday:'long',timeZone:'UTC'})+' night'};
-  const blocks=x=>`<div class="hrs" role="img" aria-label="Hourly chance of clear sky">${x.hrs.map(h=>`<div class="${h.moon&&x.ill>=0.1?'moon':''}" style="background:${h.chance==null?'var(--line)':clearCol(h.chance)}" title="${hhmm(h.u)}: ${h.chance==null?'no data':Math.round(h.chance*100)+'% chance clear, cloud '+Math.round(h.cc)+'%'}${h.moon?', moon up':''}"></div>`).join('')}</div>`;
+  const blocks=x=>`<div class="hrs" role="img" aria-label="Hourly chance of clear sky">${x.hrs.map(h=>`<div class="${h.moon&&x.ill>=0.1?'moon':''}${h.u<=now&&now<h.u+3600?' nowh':''}" style="background:${h.chance==null?'var(--line)':clearCol(h.chance)}" title="${hhmm(h.u)}: ${h.chance==null?'no data':Math.round(h.chance*100)+'% chance clear, cloud '+Math.round(h.cc)+'%'}${h.moon?', moon up':''}"></div>`).join('')}</div>`;
+  const hourLabels=x=>{const every=x.hrs.length>16?2:1;return `<div class="hrs hl" aria-hidden="true">${x.hrs.map((h,i)=>{const isNow=h.u<=now&&now<h.u+3600;return `<span class="${isNow?'nowl':''}">${isNow?'Now':i%every?'':hhmm(h.u).slice(0,2)}</span>`}).join('')}</div>`};
   const seeBlocks=x=>x.hrs.some(h=>ok(h.air?.see))?`<div class="hrs see" role="img" aria-label="Hourly seeing">${x.hrs.map(h=>`<div style="background:${ok(h.air?.see)?seeCls(h.air.see)[2]:'var(--line)'}" title="${hhmm(h.u)}: seeing ${ok(h.air?.see)?seeCls(h.air.see)[1]+' ~'+h.air.see.toFixed(1)+'″':'no data'}"></div>`).join('')}</div>`:'';
   const big=n=>{
     if(!n.start)return `<div class="card nt"><h3><span>${title(n)}</span></h3><p>No astronomical darkness. The sun stays less than 18° below the horizon all night, so the sky never gets fully dark.</p></div>`;
@@ -643,7 +647,7 @@ function renderAstro(){
     const dewTxt=!ok(x.dew)?'–':x.dew<=2?'High, use a lens heater':x.dew<=4?'Moderate':'Low';
     return `<div class="card nt"><h3><span>${title(n)}</span><span class="mute">Dark ${hhmm(n.start)}–${hhmm(n.end)} (${dur(n.end-n.start)})</span></h3>
       <div class="score"><b style="color:${x.score>=45?'var(--good)':x.score>=20?'#b07d10':'var(--mute)'}">${x.score}%</b><span>${nlabel(x.score)}</span><span class="mute">average chance clear</span></div>
-      ${blocks(x)}${seeBlocks(x)}<div class="hlab"><span>${hhmm(x.hrs[0].u)}</span><span>${hhmm(x.hrs[x.hrs.length-1].u)}</span></div>
+      ${blocks(x)}${seeBlocks(x)}${hourLabels(x)}
       <div class="nfacts">
         <div><b>${x.best?`${x.best}h from ${hhmm(x.bs)}`:'None'}</b><span class="mute">best clear stretch (most models clear)</span></div>
         <div><b>${Math.round(x.ill*100)}% lit</b><span class="mute">moon, ${x.ill<0.1?'too faint to matter':`down for ${x.moonFree} of ${x.hrs.length} dark hours`}</span></div>
