@@ -140,8 +140,10 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .nfacts b{display:block;font-size:15px}
 .nkey{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:12px;align-items:center}
 .nkey i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;margin-right:4px}
-.nrow{display:grid;grid-template-columns:6em minmax(0,1fr) 4.5em;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-top:8px;font-size:14px}
-.nrow .hrs{margin:0}.nrow .hrs div{height:20px}
+.nrow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
+.nhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:6px}
+.nhead .nsc{margin-left:auto}
+.nrow .hrs{margin:0 0 2px}.nrow .hrs div{height:22px}.nrow .hrs.see div{height:8px}.nrow .hrs.hl{margin:0}
 </style>
 <section class="wrap" data-tab="astro">
   <h2>Clear skies for astrophotography</h2>
@@ -660,8 +662,9 @@ function renderAstro(){
       </div>${ok(x.see)||ok(x.tr)?`<p class="mute" style="font-size:13px;margin:8px 0 0">Seeing and transparency are for the clearest hours of the night.</p>`:''}${n.start<=now?seeRateRow(n):''}</div>`};
   $('#nights').innerHTML=ns.slice(0,2).map(big).join('');
   renderAlog();
-  $('#nlist').innerHTML=ns.slice(2).map(n=>{const x=n.start?nightDetail(n):null;
-    return `<div class="nrow"><b>${esc(title(n).replace(' night','').slice(0,3))}</b>${x&&x.known?blocks(x):`<span class="mute">${n.start?'No forecast yet':'No astronomical darkness'}</span>`}<span style="text-align:right">${x&&x.known?`<b>${x.score}%</b>${ok(x.see)?`<br><small style="color:${seeCls(x.see)[2]};font-weight:700">${seeCls(x.see)[1]}</small>`:''}`:''}</span></div>`}).join('');
+  $('#nlist').innerHTML=ns.slice(2).map(n=>{const x=n.start?nightDetail(n):null,has=x&&x.known;
+    return `<div class="nrow"><div class="nhead"><b>${esc(title(n))}</b>${n.start?`<span class="mute">${hhmm(n.start)}–${hhmm(n.end)}</span>`:''}<span class="nsc">${has?`<b>${x.score}%</b> clear${ok(x.see)?` · <span style="color:${seeCls(x.see)[2]};font-weight:700">${seeCls(x.see)[1]}</span> seeing`:''}`:''}</span></div>
+      ${has?blocks(x)+seeBlocks(x)+hourLabels(x):`<span class="mute">${n.start?'No forecast yet':'No astronomical darkness'}</span>`}</div>`}).join('');
 }
 function renderStrip(hs,i){
   $('#strip').innerHTML=hs.slice(i,i+24).map((h,j)=>`<div class="hr"><div class="mute">${j?hhmm(h.u):'Now'}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div></div>`).join('');
