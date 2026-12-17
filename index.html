@@ -172,7 +172,7 @@ footer{padding:24px 0 40px;font-size:13px;color:var(--mute)}
   <p class="mute" style="margin-top:-6px">Untick a source to leave it out of every consensus figure. "Now" shows how far each source is from the median.</p>
   <div class="srcs" id="srcs"></div>
 </section>
-<footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> (models from ECMWF, NOAA, DWD, UK Met Office, Météo-France, Environment Canada, JMA, KNMI) and <a href="https://api.met.no/">MET Norway</a>. Consensus is the median of the sources you keep switched on.</footer>
+<footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Consensus is the median of the sources you keep switched on.</footer>
 
 <script>
 {
@@ -183,17 +183,23 @@ const med=a=>{a=a.filter(ok).sort((x,y)=>x-y);if(!a.length)return null;const m=a
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const store={get(k,d){try{const v=localStorage.getItem('wx.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('wx.'+k,JSON.stringify(v))}catch{}}};
 
+/* Ireland/Europe-focused set. ids are tried in order until one works.
+   maxH: only use this source for its first N hours (DMI hands over to ECMWF after ~2.5 days,
+   so later hours would count ECMWF twice). global: only used outside Europe. */
 const SOURCES=[
- {id:'ecmwf_ifs025',name:'ECMWF IFS',org:'European Centre (ECMWF)',col:'#e76f51'},
- {id:'gfs_seamless',name:'GFS',org:'NOAA, USA',col:'#f4a261'},
+ {id:'ecmwf_ifs',ids:['ecmwf_ifs','ecmwf_ifs025'],name:'ECMWF IFS 9 km',org:'European Centre (ECMWF)',col:'#e76f51'},
+ {id:'ecmwf_aifs',ids:['ecmwf_aifs025_single','ecmwf_aifs025'],name:'ECMWF AIFS (AI)',org:'European Centre (ECMWF)',col:'#f4a261'},
+ {id:'ukmo_seamless',name:'UKMO',org:'UK Met Office (2 km UK and Ireland)',col:'#2a9d8f'},
+ {id:'dmi_seamless',name:'HARMONIE DINI',org:'DMI with Met Éireann partners (2 km, first 2.5 days)',col:'#00bbf9',maxH:54,eu:true},
  {id:'icon_seamless',name:'ICON',org:'DWD, Germany',col:'#e9c46a'},
- {id:'ukmo_seamless',name:'UKMO',org:'UK Met Office',col:'#2a9d8f'},
- {id:'meteofrance_seamless',name:'ARPEGE / AROME',org:'Météo-France',col:'#8ab17d'},
- {id:'gem_seamless',name:'GEM',org:'Environment Canada',col:'#9b5de5'},
- {id:'jma_seamless',name:'JMA',org:'Japan Meteorological Agency',col:'#f15bb5'},
- {id:'knmi_seamless',name:'HARMONIE',org:'KNMI, Netherlands (Europe only)',col:'#00bbf9'},
- {id:'metno',name:'Locationforecast',org:'MET Norway',col:'#adb5bd',kind:'metno'}
+ {id:'meteofrance_seamless',name:'ARPEGE',org:'Météo-France',col:'#8ab17d'},
+ {id:'gfs_seamless',name:'GFS',org:'NOAA, USA',col:'#9b5de5'},
+ {id:'metno',name:'Locationforecast',org:'MET Norway',col:'#adb5bd',kind:'metno'},
+ {id:'gem_seamless',name:'GEM',org:'Environment Canada (outside Europe)',col:'#f15bb5',global:true},
+ {id:'jma_seamless',name:'JMA',org:'Japan Meteorological Agency (outside Europe)',col:'#c77dff',global:true}
 ];
+const inEurope=(lat,lon)=>lat>=34&&lat<=72&&lon>=-25&&lon<=45;
+let srcList=SOURCES;
 
 let place=store.get('place',{name:'Dublin',sub:'Ireland',lat:53.3498,lon:-6.2603});
 let imperial=store.get('imperial',false);
@@ -235,13 +241,18 @@ const VARS='temperature_2m,dew_point_2m,relative_humidity_2m,precipitation,weath
 const UPPER=',wind_speed_850hPa,wind_direction_850hPa,wind_speed_300hPa,wind_direction_300hPa';
 async function getJSON(u){const r=await fetch(u);let j=null;try{j=await r.json()}catch{}if(!r.ok||j?.error)throw new Error(j?.reason||('HTTP '+r.status));return j}
 async function fetchOM(s,lat,lon){
-  const base=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&models=${s.id}&timezone=auto&timeformat=unixtime&forecast_days=7&hourly=`;
+  let last;
+  for(const id of s.ids||[s.id]){try{return await fetchOM1(s,id,lat,lon)}catch(e){last=e}}
+  throw last;
+}
+async function fetchOM1(s,id,lat,lon){
+  const base=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&models=${id}&timezone=auto&timeformat=unixtime&forecast_days=7&hourly=`;
   let j;try{j=await getJSON(base+VARS+UPPER)}catch(e){j=await getJSON(base+VARS)}
-  const h=j.hourly,g=k=>h[k]||h[k+'_'+s.id]||[];
+  const h=j.hourly,g=k=>h[k]||h[k+'_'+id]||[];
   const f={t:g('temperature_2m'),td:g('dew_point_2m'),rh:g('relative_humidity_2m'),p:g('precipitation'),c:g('weather_code'),cc:g('cloud_cover'),l:g('cloud_cover_low'),m:g('cloud_cover_mid'),hi:g('cloud_cover_high'),w:g('wind_speed_10m'),wd:g('wind_direction_10m'),gu:g('wind_gusts_10m'),w850:g('wind_speed_850hPa'),d850:g('wind_direction_850hPa'),w300:g('wind_speed_300hPa'),d300:g('wind_direction_300hPa')};
-  const hours=new Map();
-  h.time.forEach((u,i)=>{if(!ok(f.t[i]))return;const r={};for(const k in f)r[k]=f[k][i]??null;r.c=wmo(r.c);hours.set(u,r)});
-  if(!hours.size)throw new Error('No coverage here');
+  const hours=new Map(),cut=s.maxH?Date.now()/1000+s.maxH*3600:Infinity;
+  h.time.forEach((u,i)=>{if(!ok(f.t[i])||u>cut)return;const r={};for(const k in f)r[k]=f[k][i]??null;r.c=wmo(r.c);hours.set(u,r)});
+  if(!hours.size)throw new Error('Outside this model\'s area');
   return {hours,p6:[]};
 }
 async function fetchMET(lat,lon){
@@ -274,10 +285,11 @@ async function fetchSky(lat,lon){
 async function load(){
   const id=++loadId,{lat,lon}=place;
   $('#place').textContent=place.name+(place.sub?', '+place.sub:'');
-  results=SOURCES.map(s=>({s,state:'loading'}));
+  const eu=inEurope(+lat,+lon);srcList=SOURCES.filter(s=>eu?!s.global:!s.eu);
+  results=srcList.map(s=>({s,state:'loading'}));
   sun=null;renderAll();
   fetchSky(lat,lon).then(x=>{if(id!==loadId)return;tz=x.tz;sun=x;renderAll()}).catch(()=>{});
-  SOURCES.forEach((s,i)=>{const t0=performance.now();
+  srcList.forEach((s,i)=>{const t0=performance.now();
     (s.kind==='metno'?fetchMET(lat,lon):fetchOM(s,lat,lon))
       .then(d=>{if(id!==loadId)return;results[i]={s,state:'ok',ms:Math.round(performance.now()-t0),...d};renderAll()})
       .catch(e=>{if(id!==loadId)return;results[i]={s,state:'err',err:e.message||'Failed'};renderAll()});
@@ -288,7 +300,7 @@ async function load(){
 const active=()=>results.filter(r=>r.state==='ok'&&!off.has(r.s.id));
 function vecMean(pairs){let x=0,y=0,n=0;for(const [s,d] of pairs){if(!ok(s)||!ok(d))continue;const a=d*Math.PI/180;x+=s*Math.sin(a);y+=s*Math.cos(a);n++}if(!n)return [null,null];return [med(pairs.map(p=>p[0])),(Math.atan2(x,y)*180/Math.PI+360)%360]}
 function hourly(){
-  const base=results.find(r=>r.state==='ok'&&r.s.kind!=='metno')||results.find(r=>r.state==='ok');
+  const base=results.find(r=>r.state==='ok'&&r.s.kind!=='metno'&&!r.s.maxH)||results.find(r=>r.state==='ok');
   if(!base)return [];
   const A=active();
   return [...base.hours.keys()].sort((a,b)=>a-b).map(u=>{
