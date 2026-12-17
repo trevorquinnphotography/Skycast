@@ -181,13 +181,17 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 
 <style>
 .strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
-.hr{flex:none;width:72px;scroll-snap-align:start;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 4px;font-size:13px}
+.hr{flex:none;width:76px;scroll-snap-align:start;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 4px;font-size:13px}
 .hr b{display:block;font-size:17px}
-.rain{color:#2b7bd6;font-weight:600}
+.rain{color:#2b7bd6;font-weight:600;min-height:19px}
+.wnd{display:flex;align-items:center;justify-content:center;gap:2px;font-weight:700;margin-top:4px;border-top:1px solid var(--line);padding-top:4px}
+.gst{color:var(--mute);font-weight:600}.gmx{font-size:12px;color:var(--mute)}
+.g2{color:#c46a12}.g3{color:var(--bad);font-weight:800}
 </style>
 <section class="wrap" data-tab="weather">
   <h2>Next 24 hours</h2>
   <div class="strip" id="strip"></div>
+  <p class="mute" id="stripu" style="font-size:13px;margin:6px 0 0"></p>
 </section>
 
 <style>
@@ -294,7 +298,7 @@ const IC={clear:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M
  snow:UP(CL)+'<path d="M9 19h.01M13 21h.01M17 19h.01" stroke-width="3"/>',
  storm:UP(CL)+'<path d="M13 16l-2 3h3l-2 3"/>'};
 const icon=c=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+(IC[c]||IC.cloudy)+'</svg>';
-const arrow=d=>ok(d)?`<svg class="arr" viewBox="0 0 16 16" style="transform:rotate(${d+180}deg)" aria-hidden="true"><path d="M8 2v12M4 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`:'';
+const arrow=d=>ok(d)?`<svg class="arr" viewBox="0 0 16 16" style="transform:rotate(${d}deg)" aria-hidden="true"><path d="M8 2v12M4 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`:'';
 
 /* ---------- fetching ---------- */
 const VARS='temperature_2m,dew_point_2m,relative_humidity_2m,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,wind_gusts_10m';
@@ -367,7 +371,7 @@ function hourly(){
   return [...base.hours.keys()].sort((a,b)=>a-b).map(u=>{
     const vs=A.map(r=>r.hours.get(u)).filter(Boolean),t=vs.map(v=>v.t).filter(ok),p=vs.map(v=>v.p).filter(ok);
     const [w,wd]=vecMean(vs.map(v=>[v.w,v.wd]));
-    return {u,t:med(t),lo:t.length?Math.min(...t):null,hi:t.length?Math.max(...t):null,n:t.length,rain:p.length?p.filter(x=>x>=0.1).length/p.length:null,p:med(p),w,wd,gu:med(vs.map(v=>v.gu)),rh:med(vs.map(v=>v.rh)),cc:med(vs.map(v=>v.cc)),c:modeCat(vs.map(v=>v.c).filter(Boolean))};
+    return {u,t:med(t),lo:t.length?Math.min(...t):null,hi:t.length?Math.max(...t):null,n:t.length,rain:p.length?p.filter(x=>x>=0.1).length/p.length:null,p:med(p),w,wd,gu:med(vs.map(v=>v.gu)),gmax:(g=>g.length?Math.max(...g):null)(vs.map(v=>v.gu).filter(ok)),rh:med(vs.map(v=>v.rh)),cc:med(vs.map(v=>v.cc)),c:modeCat(vs.map(v=>v.c).filter(Boolean))};
   });
 }
 function daily(){
@@ -666,8 +670,10 @@ function renderAstro(){
     return `<div class="nrow"><div class="nhead"><b>${esc(title(n))}</b>${n.start?`<span class="mute">${hhmm(n.start)}–${hhmm(n.end)}</span>`:''}<span class="nsc">${has?`<b>${x.score}%</b> clear${ok(x.see)?` · <span style="color:${seeCls(x.see)[2]};font-weight:700">${seeCls(x.see)[1]}</span> seeing`:''}`:''}</span></div>
       ${has?blocks(x)+seeBlocks(x)+hourLabels(x):`<span class="mute">${n.start?'No forecast yet':'No astronomical darkness'}</span>`}</div>`}).join('');
 }
+const gcls=g=>!ok(g)?'':g>=75?'g3':g>=50?'g2':'';
 function renderStrip(hs,i){
-  $('#strip').innerHTML=hs.slice(i,i+24).map((h,j)=>`<div class="hr"><div class="mute">${j?hhmm(h.u):'Now'}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div></div>`).join('');
+  $('#strip').innerHTML=hs.slice(i,i+24).map((h,j)=>`<div class="hr"><div class="mute">${j?hhmm(h.u):'Now'}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div><div class="wnd">${arrow(h.wd)}${W(h.w)}</div><div class="gst ${gcls(h.gu)}">G ${W(h.gu)}</div>${ok(h.gmax)&&ok(h.gu)&&h.gmax-h.gu>=10?`<div class="gmx ${gcls(h.gmax)}">max ${W(h.gmax)}</div>`:''}</div>`).join('');
+  $('#stripu').textContent=`Wind and gusts (G) in ${wu()}. "max" is the strongest gust any model forecasts.`;
 }
 function renderDays(){
   const ds=daily();if(!ds.length){$('#days').innerHTML='';return}
