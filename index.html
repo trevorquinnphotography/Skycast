@@ -111,6 +111,8 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .rate p{margin:0 0 8px;font-weight:700;font-size:15px}
 .rbtn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .rbtn button{padding:0 4px;font-size:14px;font-weight:600}
+.rbtn.r5{grid-template-columns:repeat(5,minmax(0,1fr))}.rbtn.r5 button{font-size:13px}
+@media(max-width:420px){.rbtn.r5{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .rbtn button[aria-pressed=true]{color:#fff;border-color:transparent}
 .ev.past{border-color:var(--acc)}
 </style>
@@ -149,6 +151,9 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
     <p><b>Transparency</b> is how clear the air is between you and the stars, which matters most for faint galaxies and nebulae. It's scored from total water vapour in the air, humidity at 3–9 km (thin haze and cirrus forming), and dust and smoke (aerosol optical depth from the Copernicus CAMS forecast).</p>
     <p>Where available, <a href="https://www.7timer.info/">7Timer</a>'s astro forecast is shown alongside as a second opinion. These are estimates; your own notes on real nights are the best way to check them.</p>
   </details>
+  <h2 style="margin-top:28px">Your seeing log</h2>
+  <p class="mute" style="margin-top:-6px">Rate the seeing on nights you're out, and it's saved next to both forecasts so you can see which one to trust. Stored in this browser on this device only.</p>
+  <div id="alog"></div>
 </section>
 
 <style>
@@ -541,7 +546,8 @@ function nights(){
     const a=SunCalc.getTimes(mid(d),lat,lon).night,b=SunCalc.getTimes(mid(d+1),lat,lon).nightEnd;
     const okD=x=>x&&typeof x.getTime==='function'&&!isNaN(x.getTime()),ok2=okD(a)&&okD(b)&&b.getTime()>a.getTime();
     const night={d,key:dk(mid(d).getTime()/1000),start:ok2?a.getTime()/1000:null,end:ok2?b.getTime()/1000:null};
-    if(night.end&&night.end<now)continue;
+    if(night.end&&night.end<now-12*3600)continue;
+    night.past=!!(night.end&&night.end<now);
     if(!ok2&&d<0)continue;
     out.push(night);
   }
@@ -570,17 +576,67 @@ function nightDetail(n){
   return {see,tr,jet,tcwv,aod,t7s:ok(t7s)?Math.round(t7s):null,t7t:ok(t7t)?Math.round(t7t):null,hrs,known:known.length,score,best,bs,ill,moonFree:darkMoonless.length,moonFreeClear:darkMoonless.filter(h=>h.chance!=null&&h.chance>=0.5).length,
     dew,t:Math.min(...known.map(h=>h.t).filter(ok)),w:med(known.map(h=>h.w)),cc:med(known.map(h=>h.cc)),models:med(known.map(h=>h.n)),rain:known.some(h=>ok(h.p)&&h.p>=0.2)};
 }
+
+/* ---------- seeing log ---------- */
+const SR=['Excellent','Good','Average','Poor','Bad'];
+let alog=store.get('alog',{});
+const akey=n=>`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${n.key}`;
+const seeIdx=a=>SEE.indexOf(seeCls(a));
+const t7Idx=v=>v?[0,0,0,1,1,2,2,3,4][v]:null;
+function saveNight(n,x,late){
+  const k=akey(n),o=alog[k];if(o&&(o.rating!=null||!late&&n.start<=Date.now()/1000))return;
+  alog[k]={key:n.key,start:n.start,end:n.end,tz,place:place.name,lat:+place.lat,lon:+place.lon,rating:o?.rating??null,late:!!late,
+    pred:{see:ok(x.see)?+x.see.toFixed(2):null,cls:ok(x.see)?seeIdx(x.see):null,t7:x.t7s??null,t7cls:t7Idx(x.t7s),tr:x.tr??null,t7t:x.t7t??null,jet:ok(x.jet)?Math.round(x.jet):null,tcwv:ok(x.tcwv)?Math.round(x.tcwv):null,aod:ok(x.aod)?+x.aod.toFixed(2):null,clear:x.score??null},savedAt:Math.round(Date.now()/1000)};
+}
+function pruneAlog(){const cut=Date.now()/1000-3*86400;for(const k in alog)if(alog[k].rating==null&&alog[k].end<cut)delete alog[k]}
+function seeRateRow(n){
+  const k=akey(n),o=alog[k];
+  return `<div class="rate"><p>${o?.rating!=null?'Your seeing rating (tap to change)':'How was the seeing?'}</p><div class="rbtn r5">${SR.map((nm,i)=>{const on=o?.rating===i;return `<button data-arate="${esc(k)}" data-v="${i}" aria-pressed="${on}" ${on?`style="background:${SEE[i][2]}"`:''}>${nm}</button>`}).join('')}</div></div>`;
+}
+function rateSeeing(k,v){
+  let o=alog[k];
+  if(!o){const n=nights().find(n=>akey(n)===k);if(!n)return;const x=nightDetail(n);if(!x)return;saveNight(n,x,true);o=alog[k];if(!o)return}
+  o.rating=o.rating===v?null:v;o.ratedAt=Math.round(Date.now()/1000);store.set('alog',alog);renderAstro();
+}
+function renderAlog(){
+  const L=Object.values(alog).filter(o=>o.rating!=null).sort((a,b)=>b.start-a.start);
+  if(!L.length){$('#alog').innerHTML='<div class="card mute">No seeing ratings yet. While it\'s dark, or the morning after, tap how the seeing was on that night\'s card above.</div>';return}
+  const stat=f=>{const v=L.filter(o=>o.pred[f]!=null);if(!v.length)return null;const d=v.map(o=>o.pred[f]-o.rating);
+    return {n:v.length,exact:Math.round(d.filter(x=>x===0).length/v.length*100),near:Math.round(d.filter(x=>Math.abs(x)<=1).length/v.length*100),bias:d.reduce((a,b)=>a+b,0)/v.length}};
+  const me=stat('cls'),t7=stat('t7cls');
+  const lean=s=>!s||s.n<5?'Rate at least 5 nights to see a trend':Math.abs(s.bias)<0.4?'About right on average':s.bias>0?'Tends to forecast worse seeing than you get':'Tends to forecast better seeing than you get';
+  const box=(nm,s)=>`<div><b>${s?s.exact+'%':'–'}</b><span>${nm}: right category${s?`, ${s.near}% within one. ${esc(lean(s))}`:', no forecasts saved yet'}</span></div>`;
+  const fd=o=>new Date(Date.parse(o.key+'T12:00:00Z')).toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'});
+  const c=i=>i==null?'–':`<span class="dot" style="background:${SEE[i][2]}"></span>${SR[i]}`;
+  $('#alog').innerHTML=`<div class="sum"><div><b>${L.length}</b><span>nights rated</span></div>${box('Skycast estimate',me)}${box('7Timer',t7)}</div>
+    <div class="card scroll"><table id="alogt" class="stack"><thead><tr><th>Night of</th><th>Place</th><th>Skycast</th><th>7Timer</th><th>You said</th></tr></thead><tbody>${L.slice(0,30).map(o=>`<tr><td>${fd(o)}</td><td>${esc(o.place)}</td><td>${c(o.pred.cls)}${o.pred.see!=null?' ~'+o.pred.see.toFixed(1)+'″':''}</td><td>${c(o.pred.t7cls)}</td><td>${c(o.rating)}</td></tr>`).join('')}</tbody></table>
+    ${L.length>30?`<p class="mute">Showing the latest 30 of ${L.length}. Export includes them all.</p>`:''}
+    <div class="lacts"><button id="aexp">Export CSV</button><button id="acopy">Copy CSV</button><button id="aclr">Clear log</button></div><p class="mute" id="amsg" aria-live="polite"></p></div>`;
+}
+function acsv(){
+  const cols=['night_of','place','lat','lon','dark_start_utc','dark_end_utc','skycast_seeing_arcsec','skycast_seeing','7timer_seeing_1to8','7timer_seeing','transparency_score','7timer_transparency_1to8','jet_stream_kmh','water_vapour_kg_m2','aerosol_aod','clear_chance_pct','your_seeing','rated_without_saved_forecast'];
+  const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
+  const iso=u=>u?new Date(u*1000).toISOString().slice(0,16):'';
+  return [cols.join(',')].concat(Object.values(alog).filter(o=>o.rating!=null).sort((a,b)=>a.start-b.start).map(o=>{const p=o.pred;
+    return [o.key,o.place,o.lat,o.lon,iso(o.start),iso(o.end),p.see,p.cls!=null?SR[p.cls]:'',p.t7,p.t7cls!=null?SR[p.t7cls]:'',p.tr,p.t7t,p.jet,p.tcwv,p.aod,p.clear,SR[o.rating],o.late?'yes':'no'].map(q).join(',')})).join('\n');
+}
 const nlabel=s=>s>=70?'Clear':s>=45?'Partly clear':s>=20?'Breaks possible':'Cloudy';
 const dur=s=>`${Math.floor(s/3600)}h ${String(Math.round(s%3600/60)).padStart(2,'0')}m`;
 function renderAstro(){
   const ns=nights(),now=Date.now()/1000;
+  for(const n of ns)if(n.start&&n.start>now){const x=nightDetail(n);if(x&&x.known)saveNight(n,x)}
+  pruneAlog();store.set('alog',alog);
   if(!ns.length){$('#nights').innerHTML='<div class="card mute">Working out darkness times…</div>';$('#nlist').innerHTML='';return}
-  const title=n=>{if(n.start&&n.start<=now)return 'Right now';
+  const title=n=>{if(n.past)return 'Last night';if(n.start&&n.start<=now)return 'Right now';
     return new Date(Date.parse(n.key+'T12:00:00Z')).toLocaleDateString('en',{weekday:'long',timeZone:'UTC'})+' night'};
   const blocks=x=>`<div class="hrs" role="img" aria-label="Hourly chance of clear sky">${x.hrs.map(h=>`<div class="${h.moon&&x.ill>=0.1?'moon':''}" style="background:${h.chance==null?'var(--line)':clearCol(h.chance)}" title="${hhmm(h.u)}: ${h.chance==null?'no data':Math.round(h.chance*100)+'% chance clear, cloud '+Math.round(h.cc)+'%'}${h.moon?', moon up':''}"></div>`).join('')}</div>`;
   const seeBlocks=x=>x.hrs.some(h=>ok(h.air?.see))?`<div class="hrs see" role="img" aria-label="Hourly seeing">${x.hrs.map(h=>`<div style="background:${ok(h.air?.see)?seeCls(h.air.see)[2]:'var(--line)'}" title="${hhmm(h.u)}: seeing ${ok(h.air?.see)?seeCls(h.air.see)[1]+' ~'+h.air.see.toFixed(1)+'″':'no data'}"></div>`).join('')}</div>`:'';
   const big=n=>{
     if(!n.start)return `<div class="card nt"><h3><span>${title(n)}</span></h3><p>No astronomical darkness. The sun stays less than 18° below the horizon all night, so the sky never gets fully dark.</p></div>`;
+    if(n.past){const o=alog[akey(n)],p=o?.pred;
+      return `<div class="card nt"><h3><span>${title(n)}</span><span class="mute">Dark ${hhmm(n.start)}–${hhmm(n.end)}</span></h3>
+        ${p?`<div class="nfacts"><div><b style="color:${p.cls!=null?SEE[p.cls][2]:'inherit'}">${p.cls!=null?SR[p.cls]+(p.see!=null?' ~'+p.see.toFixed(1)+'″':''):'–'}</b><span class="mute">forecast seeing</span></div><div><b>${p.t7cls!=null?SR[p.t7cls]:'–'}</b><span class="mute">7Timer seeing</span></div><div><b>${p.clear!=null?p.clear+'%':'–'}</b><span class="mute">forecast chance clear</span></div><div><b>${p.tr!=null?trCls(p.tr):'–'}</b><span class="mute">forecast transparency</span></div></div>`:'<p class="mute">No forecast was saved for this night.</p>'}
+        ${seeRateRow(n)}</div>`}
     const x=nightDetail(n);
     if(!x||!x.known)return `<div class="card nt"><h3><span>${title(n)}</span><span class="mute">${hhmm(n.start)}–${hhmm(n.end)}</span></h3><p class="mute">No cloud forecast for these hours yet.</p></div>`;
     const dewTxt=!ok(x.dew)?'–':x.dew<=2?'High, use a lens heater':x.dew<=4?'Moderate':'Low';
@@ -596,8 +652,9 @@ function renderAstro(){
         <div><b>${ok(x.cc)?Math.round(x.cc)+'%':'–'}</b><span class="mute">typical cloud across ${x.models} models${x.rain?', showers possible':''}</span></div>
         <div><b style="color:${ok(x.see)?seeCls(x.see)[2]:'inherit'}">${ok(x.see)?seeCls(x.see)[1]+' ~'+x.see.toFixed(1)+'″':'–'}</b><span class="mute">seeing${ok(x.jet)?`, jet stream ${W(x.jet)} ${wu()}`:''}${x.t7s?`. 7Timer: ${T7T[x.t7s]} (${T7S[x.t7s]})`:''}</span></div>
         <div><b>${ok(x.tr)?trCls(x.tr):'–'}</b><span class="mute">transparency${ok(x.tcwv)?`, water vapour ${Math.round(x.tcwv)} kg/m²`:''}${ok(x.aod)?`, haze ${x.aod.toFixed(2)} AOD`:''}${x.t7t?`. 7Timer: ${T7T[x.t7t]}`:''}</span></div>
-      </div>${ok(x.see)||ok(x.tr)?`<p class="mute" style="font-size:13px;margin:8px 0 0">Seeing and transparency are for the clearest hours of the night.</p>`:''}</div>`};
+      </div>${ok(x.see)||ok(x.tr)?`<p class="mute" style="font-size:13px;margin:8px 0 0">Seeing and transparency are for the clearest hours of the night.</p>`:''}${n.start<=now?seeRateRow(n):''}</div>`};
   $('#nights').innerHTML=ns.slice(0,2).map(big).join('');
+  renderAlog();
   $('#nlist').innerHTML=ns.slice(2).map(n=>{const x=n.start?nightDetail(n):null;
     return `<div class="nrow"><b>${esc(title(n).replace(' night','').slice(0,3))}</b>${x&&x.known?blocks(x):`<span class="mute">${n.start?'No forecast yet':'No astronomical darkness'}</span>`}<span style="text-align:right">${x&&x.known?`<b>${x.score}%</b>${ok(x.see)?`<br><small style="color:${seeCls(x.see)[2]};font-weight:700">${seeCls(x.see)[1]}</small>`:''}`:''}</span></div>`}).join('');
 }
@@ -646,6 +703,13 @@ function renderAll(){
   renderSky();renderAstro();renderStrip(hs,i);renderDays();drawChart();renderSources(hs,i);
 }
 
+$('#nights').addEventListener('click',e=>{const b=e.target.closest('button[data-arate]');if(b)rateSeeing(b.dataset.arate,+b.dataset.v)});
+let aclrArmed=false;
+$('#alog').addEventListener('click',async e=>{const id=e.target.id,msg=$('#amsg');
+  if(id==='aexp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([acsv()],{type:'text/csv'}));a.download='skycast-seeing-log.csv';document.body.appendChild(a);a.click();a.remove()}
+  if(id==='acopy'){try{await navigator.clipboard.writeText(acsv());msg.textContent='Copied. Paste it into a note or email to keep a copy.'}catch{msg.textContent='Copy was blocked by the browser. Try Export instead.'}}
+  if(id==='aclr'){if(!aclrArmed){aclrArmed=true;e.target.textContent='Tap again to delete all seeing ratings';setTimeout(()=>{aclrArmed=false;const b=$('#aclr');if(b)b.textContent='Clear log'},4000);return}
+    for(const k in alog)if(alog[k].rating!=null)delete alog[k];store.set('alog',alog);aclrArmed=false;renderAstro()}});
 /* ---------- tabs ---------- */
 const TABS=['weather','sky','astro'];
 function showTab(){let t=location.hash.slice(1);if(!TABS.includes(t))t=store.get('tab','weather');if(!TABS.includes(t))t='weather';
