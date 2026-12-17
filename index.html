@@ -87,9 +87,10 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .sky{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media(max-width:760px){.sky{grid-template-columns:minmax(0,1fr)}}
 .ev h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.score{display:flex;align-items:baseline;gap:10px;margin:8px 0 4px}
-.score b{font-size:44px;line-height:1}
-.score span{font-size:18px;font-weight:700}
+.score{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:center;margin:10px 0 8px}
+.score b{grid-row:span 2;font-size:44px;line-height:1;white-space:nowrap}
+.score span{font-size:18px;font-weight:700;line-height:1.2;align-self:end}
+.score span.mute{font-size:14px;font-weight:400;align-self:start}
 .meter{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#6b7a88,#c9a24a,#f07b3f,#e2366a)}
 .meter i{position:absolute;top:-3px;height:18px;border:2px solid var(--ink);border-radius:5px;background:#fff3}
 .meter u{position:absolute;top:-6px;width:4px;height:24px;background:var(--ink);border-radius:2px;margin-left:-2px}
