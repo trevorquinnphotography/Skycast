@@ -27,6 +27,9 @@ svg.i{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 
 <style>
 header{background:var(--sky);color:#fff;padding:14px 0 0}
+.wbar{display:block;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#ffffff14;border-left:6px solid var(--wc);color:#fff;text-decoration:none}
+.wbar b{display:block;font-size:15px}.wbar span{display:block;font-size:13px;opacity:.9}
+.wbar.none{border-left-color:#2fa36b;padding:6px 12px}.wbar.none b{font-size:14px;font-weight:600;display:inline}.wbar.none span{display:inline;margin-left:4px}
 .hero{background:linear-gradient(180deg,var(--sky),var(--sky2));color:#fff;padding:4px 0 26px}
 .tabbar{position:sticky;top:0;z-index:6;background:var(--sky);padding:10px 0;box-shadow:0 2px 10px #0003}
 .tabs{display:flex;gap:8px}
@@ -82,6 +85,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 </nav></div>
 <div class="hero" data-tab="weather">
   <div class="wrap">
+    <div id="warn"></div>
     <div class="now">
       <div>
         <div class="temp" id="temp">--</div>
@@ -265,7 +269,7 @@ footer{padding:24px 0 40px;font-size:13px;color:var(--mute)}
   <p class="mute" style="margin-top:-6px">Untick a source to leave it out of every consensus figure. "Now" shows how far each source is from the median.</p>
   <div class="srcs" id="srcs"></div>
 </section>
-<footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Sun and moon times by <a href="https://github.com/mourner/suncalc">SunCalc</a>. Consensus is the median of the sources you keep switched on.</footer>
+<footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Irish forecasts and warnings include data from <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0). Sun and moon times by <a href="https://github.com/mourner/suncalc">SunCalc</a>. Consensus is the median of the sources you keep switched on.</footer>
 
 <script src="suncalc.js"></script>
 <script>
@@ -288,11 +292,13 @@ const SOURCES=[
  {id:'icon_seamless',name:'ICON',org:'DWD, Germany',col:'#e9c46a'},
  {id:'meteofrance_seamless',name:'ARPEGE',org:'Météo-France',col:'#8ab17d'},
  {id:'gfs_seamless',name:'GFS',org:'NOAA, USA',col:'#9b5de5'},
+ {id:'meteireann',name:'HARMONIE (Met Éireann)',org:'Met Éireann, 2.5 km (first 2.5 days)',col:'#169b62',kind:'met',maxH:54,irl:true},
  {id:'metno',name:'Locationforecast',org:'MET Norway',col:'#adb5bd',kind:'metno'},
  {id:'gem_seamless',name:'GEM',org:'Environment Canada (outside Europe)',col:'#f15bb5',global:true},
  {id:'jma_seamless',name:'JMA',org:'Japan Meteorological Agency (outside Europe)',col:'#c77dff',global:true}
 ];
 const inEurope=(lat,lon)=>lat>=34&&lat<=72&&lon>=-25&&lon<=45;
+const nearIreland=(lat,lon)=>lat>=50.5&&lat<=59.5&&lon>=-11.5&&lon<=2;
 let srcList=SOURCES;
 
 let place=store.get('place',{name:'Dublin',sub:'Ireland',lat:53.3498,lon:-6.2603});
@@ -349,6 +355,55 @@ async function fetchOM1(s,id,lat,lon){
   if(!hours.size)throw new Error('Outside this model\'s area');
   return {hours,p6:[]};
 }
+
+/* Met Éireann point forecast (XML). HARMONIE for 0–54 h, ECMWF after that, so only the first 54 h are used. */
+const meCat=s=>{s=(s||'').toLowerCase();return /thunder/.test(s)?'storm':/snow|sleet/.test(s)?'snow':/drizzle/.test(s)?'drizzle':/rain/.test(s)?'rain':/fog/.test(s)?'fog':/partly|lightcloud/.test(s)?'partly':/cloud/.test(s)?'cloudy':/sun|clear/.test(s)?'clear':null};
+async function fetchMetIE(s,lat,lon){
+  const r=await fetch(`https://openaccess.pf.api.met.ie/metno-wdb2ts/locationforecast?lat=${(+lat).toFixed(4)};long=${(+lon).toFixed(4)}`);
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const doc=new DOMParser().parseFromString(await r.text(),'application/xml');
+  const times=[...doc.getElementsByTagName('time')];if(!times.length)throw new Error('No data');
+  const hours=new Map(),cut=Date.now()/1000+s.maxH*3600;
+  const a=(el,tag,att)=>{const x=el.getElementsByTagName(tag)[0];if(!x)return null;const v=parseFloat(x.getAttribute(att));return isNaN(v)?null:v};
+  for(const t of times){
+    const f=Date.parse(t.getAttribute('from'))/1000,to=Date.parse(t.getAttribute('to'))/1000,loc=t.getElementsByTagName('location')[0];
+    if(!loc||isNaN(f)||f>cut)continue;
+    if(f===to){
+      const r0=hours.get(f)||{p:null,c:null};
+      const ms=k=>{const v=a(loc,k,'mps');return ok(v)?v*3.6:null};
+      Object.assign(r0,{t:a(loc,'temperature','value'),td:a(loc,'dewpointTemperature','value'),rh:a(loc,'humidity','value'),cc:a(loc,'cloudiness','percent'),l:a(loc,'lowClouds','percent'),m:a(loc,'mediumClouds','percent'),hi:a(loc,'highClouds','percent'),w:ms('windSpeed'),wd:a(loc,'windDirection','deg'),gu:ms('windGust')});
+      hours.set(f,r0);
+    }else if(to-f===3600){
+      const r1=hours.get(to)||{p:null,c:null},sym=loc.getElementsByTagName('symbol')[0];
+      r1.p=a(loc,'precipitation','value');
+      const c=meCat(sym&&(sym.getAttribute('id')||''));
+      const r2=hours.get(f)||{p:null,c:null};if(c)r2.c=c;hours.set(f,r2);hours.set(to,r1);
+    }
+  }
+  for(const [k,v] of hours)if(!ok(v.t))hours.delete(k);
+  if(!hours.size)throw new Error('No data for this place');
+  return {hours,p6:[]};
+}
+/* Met Éireann warnings (required by their licence when showing their data publicly) */
+let warns=null;
+async function fetchWarnings(){
+  try{const r=await fetch('https://www.met.ie/Open_Data/json/warning_IRELAND.json');if(!r.ok)throw 0;const j=await r.json();warns={ok:true,list:(Array.isArray(j)?j:j.warnings||[])}}
+  catch{warns={ok:false,list:[]}}
+  renderWarnings();
+}
+function renderWarnings(){
+  const el=$('#warn');if(!el)return;
+  const show=srcList.some(s=>s.irl);
+  if(!show||!warns){el.innerHTML='';return}
+  const lvl=w=>String(w.level||w.colour||w.color||'').toLowerCase();
+  const col=l=>l.includes('red')?'#d7263d':l.includes('orange')?'#f28c28':l.includes('yellow')?'#f2c94c':'#9aa7b4';
+  const now=Date.now();
+  const list=warns.list.filter(w=>!w.expiry||Date.parse(w.expiry)>now);
+  if(!warns.ok){el.innerHTML=`<a class="wbar" href="https://www.met.ie/warnings" style="--wc:#9aa7b4"><b>Met Éireann warnings</b><span>Tap to check current weather warnings</span></a>`;return}
+  if(!list.length){el.innerHTML=`<a class="wbar none" href="https://www.met.ie/warnings"><b>No Met Éireann weather warnings</b><span>in force for Ireland right now</span></a>`;return}
+  el.innerHTML=list.slice(0,4).map(w=>{const l=lvl(w),fmt=d=>d?new Date(d).toLocaleString('en-IE',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'';
+    return `<a class="wbar" href="https://www.met.ie/warnings" style="--wc:${col(l)}"><b>${esc((l?l[0].toUpperCase()+l.slice(1)+' ':'')+(w.type||'weather')+' warning')}</b><span>${esc(w.headline||w.description||'')}${w.onset?` · ${esc(fmt(w.onset))} to ${esc(fmt(w.expiry))}`:''}</span></a>`}).join('');
+}
 async function fetchMET(lat,lon){
   const j=await getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+lat).toFixed(4)}&lon=${(+lon).toFixed(4)}`);
   const hours=new Map(),p6=[];
@@ -379,13 +434,14 @@ async function fetchSky(lat,lon){
 async function load(){
   const id=++loadId,{lat,lon}=place;
   $('#place').textContent=place.name+(place.sub?', '+place.sub:'');
-  const eu=inEurope(+lat,+lon);srcList=SOURCES.filter(s=>eu?!s.global:!s.eu);
+  const eu=inEurope(+lat,+lon);const irl=nearIreland(+lat,+lon);srcList=SOURCES.filter(s=>(eu?!s.global:!s.eu)&&(!s.irl||irl));
   results=srcList.map(s=>({s,state:'loading'}));
   sun=null;renderAll();
+  renderWarnings();if(!warns)fetchWarnings();
   air=null;fetchAir(lat,lon).then(x=>{if(id!==loadId)return;air=x;renderAll()}).catch(()=>{});
   fetchSky(lat,lon).then(x=>{if(id!==loadId)return;tz=x.tz;sun=x;renderAll()}).catch(()=>{});
   srcList.forEach((s,i)=>{const t0=performance.now();
-    (s.kind==='metno'?fetchMET(lat,lon):fetchOM(s,lat,lon))
+    (s.kind==='metno'?fetchMET(lat,lon):s.kind==='met'?fetchMetIE(s,lat,lon):fetchOM(s,lat,lon))
       .then(d=>{if(id!==loadId)return;results[i]={s,state:'ok',ms:Math.round(performance.now()-t0),...d};renderAll()})
       .catch(e=>{if(id!==loadId)return;results[i]={s,state:'err',err:e.message||'Failed'};renderAll()});
   });
