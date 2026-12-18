@@ -213,6 +213,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
   <h2>Next 24 hours</h2>
   <div class="strip" id="strip"></div>
   <p class="mute" id="stripu" style="font-size:13px;margin:6px 0 0"></p>
+  <div class="card" id="today" style="margin-top:14px"></div>
 </section>
 
 <style>
@@ -238,7 +239,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 @media(max-width:600px){.day{grid-template-columns:4.2em 28px minmax(0,1fr) 3em 16px;font-size:14px;gap:8px}.day .pill{display:none}.dfacts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section class="wrap" data-tab="weather">
-  <h2>7 days</h2>
+  <h2>Next 7 days</h2>
   <div class="days" id="days"></div>
 </section>
 
@@ -346,7 +347,7 @@ async function fetchOM(s,lat,lon){
   throw last;
 }
 async function fetchOM1(s,id,lat,lon){
-  const base=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&models=${id}&timezone=auto&timeformat=unixtime&forecast_days=7&hourly=`;
+  const base=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&models=${id}&timezone=auto&timeformat=unixtime&forecast_days=8&hourly=`;
   let j;try{j=await getJSON(base+VARS+UPPER)}catch(e){j=await getJSON(base+VARS)}
   const h=j.hourly,g=k=>h[k]||h[k+'_'+id]||[];
   const f={t:g('temperature_2m'),td:g('dew_point_2m'),rh:g('relative_humidity_2m'),p:g('precipitation'),c:g('weather_code'),cc:g('cloud_cover'),l:g('cloud_cover_low'),m:g('cloud_cover_mid'),hi:g('cloud_cover_high'),w:g('wind_speed_10m'),wd:g('wind_direction_10m'),gu:g('wind_gusts_10m'),w850:g('wind_speed_850hPa'),d850:g('wind_direction_850hPa'),w300:g('wind_speed_300hPa'),d300:g('wind_direction_300hPa')};
@@ -466,7 +467,7 @@ function daily(){
     for(const x of r.p6){const o=d.get(dk(x.u));if(o){o.p+=x.a;o.pn++}}
     return {r,d}});
   const today=dk(Date.now()/1000);
-  const keys=[...new Set(per.flatMap(x=>[...x.d.keys()]))].filter(k=>k>=today).sort().slice(0,7);
+  const keys=[...new Set(per.flatMap(x=>[...x.d.keys()]))].filter(k=>k>=today).sort().slice(0,8);
   return keys.map(k=>{
     const src=per.map(x=>({s:x.r.s,o:x.d.get(k)})).filter(x=>x.o&&x.o.t.length>=3).map(({s,o})=>({s,max:Math.max(...o.t),min:Math.min(...o.t),p:o.pn?o.p:null,c:modeCat(o.c)}));
     const mx=src.map(s=>s.max),p=src.map(s=>s.p).filter(ok);
@@ -774,40 +775,42 @@ function renderStrip(hs,i){
 function hourCard(h,lab){return `<div class="hr"><div class="mute">${lab}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div><div class="wnd">${arrow(h.wd)}${W(h.w)}</div><div class="gst ${gcls(h.gu)}">G ${W(h.gu)}</div>${ok(h.gmax)&&ok(h.gu)&&h.gmax-h.gu>=10?`<div class="gmx ${gcls(h.gmax)}">max ${W(h.gmax)}</div>`:''}</div>`}
 let openDay=null;
 function renderDays(){
-  const ds=daily();if(!ds.length){$('#days').innerHTML='';return}
+  const all=daily(),tk=dk(Date.now()/1000),td=all.find(d=>d.k===tk);
+  $('#today').innerHTML=td?`<h3 class="dh" style="margin-top:0">Today</h3>${dayFacts(td,true)}`:'';$('#today').hidden=!td;
+  const ds=all.filter(d=>d.k!==tk).slice(0,7);if(!ds.length){$('#days').innerHTML='';return}
   if(openDay&&!ds.some(d=>d.k===openDay))openDay=null;
   const lo=Math.min(...ds.map(d=>d.min)),hi=Math.max(...ds.map(d=>d.max)),sp=Math.max(1,hi-lo);
   $('#days').innerHTML=ds.map((d,i)=>{const open=openDay===d.k;
-    return `<div class="dwrap${open?' open':''}"><button class="day" data-day="${d.k}" aria-expanded="${open}"><b>${dname(d.k,i)}</b>${icon(d.c)}
+    return `<div class="dwrap${open?' open':''}"><button class="day" data-day="${d.k}" aria-expanded="${open}"><b>${dname(d.k,i+1)}</b>${icon(d.c)}
     <div><div class="rng"><i style="left:${(d.min-lo)/sp*100}%;width:${(d.max-d.min)/sp*100}%"></i></div><div class="mute" style="font-size:13px;margin-top:4px">${T(d.min)}° / ${T(d.max)}° · ${d.rain==null?'':'rain '+Math.round(d.rain*100)+'%'} ${ok(d.p)&&d.p>=0.2?P(d.p):''}</div></div>
     <b style="text-align:right">${T(d.max)}°</b><span class="pill ${conf(d.spread)}" title="Daily highs spread ${dT(d.spread).toFixed(1)}° across ${d.n} sources">${conf(d.spread)}</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
     ${open?dayDetail(d,i):''}</div>`}).join('');
 }
-function dayDetail(d,i){
-  const now=Date.now()/1000,hs=hourly().filter(h=>dk(h.u)===d.k&&ok(h.t)&&h.u+3600>now);
-  const all=hourly().filter(h=>dk(h.u)===d.k&&ok(h.t));
-  const g=all.filter(h=>ok(h.gmax??h.gu)),gx=g.length?g.reduce((a,h)=>((h.gmax??h.gu)>(a.gmax??a.gu)?h:a)):null;
-  const [wm,wdm]=vecMean(all.map(h=>[h.w,h.wd])),cc=med(all.map(h=>h.cc)),rh=med(all.map(h=>h.rh));
-  const wet=all.filter(h=>h.rain!=null&&h.rain>=0.5);
+function dayFacts(d,rest){
+  const now=Date.now()/1000,all=hourly().filter(h=>dk(h.u)===d.k&&ok(h.t)),ahead=rest?all.filter(h=>h.u+3600>now):all;
+  const g=ahead.filter(h=>ok(h.gmax??h.gu)),gx=g.length?g.reduce((a,h)=>((h.gmax??h.gu)>(a.gmax??a.gu)?h:a)):null;
+  const [wm,wdm]=vecMean(ahead.map(h=>[h.w,h.wd])),cc=med(ahead.map(h=>h.cc)),rh=med(ahead.map(h=>h.rh));
+  const wet=ahead.filter(h=>h.rain!=null&&h.rain>=0.5);
   const fact=(b,t)=>`<div><b>${b}</b><span>${t}</span></div>`;
+  const hiS=d.src.map(x=>x.max);
   let sunTxt='';
   if(sun){const r=sun.rise.find(u=>dk(u)===d.k),st=sun.set.find(u=>dk(u)===d.k);
-    const sc=(u,k)=>{const x=u&&skyEvent(u,k);return x?` · colour ${x.score} ${grade(x.score)}`:''};
-    if(r)sunTxt+=fact('Sunrise '+hhmm(r),'daylight '+(st?dur(st-r):'')+sc(r,'rise'));
-    if(st)sunTxt+=fact('Sunset '+hhmm(st),sc(st,'set').replace(' · ','')||'&nbsp;');}
-  const srcs=d.src.slice().sort((a,b)=>b.max-a.max);
-  return `<div class="ddet">
-    <div class="dfacts">
-      ${fact(`${T(d.max)}° / ${T(d.min)}°`,`high / low. Sources' highs range ${T(Math.min(...srcs.map(x=>x.max)))}–${T(Math.max(...srcs.map(x=>x.max)))}°`)}
+    const sc=(u,k)=>{const x=u&&u>now-1800&&skyEvent(u,k);return x?`colour ${x.score} ${grade(x.score)}`:''};
+    if(r)sunTxt+=fact('Sunrise '+hhmm(r),['daylight '+(st?dur(st-r):''),sc(r,'rise')].filter(Boolean).join(' · '));
+    if(st)sunTxt+=fact('Sunset '+hhmm(st),sc(st,'set')||'&nbsp;');}
+  return `<div class="dfacts">
+      ${fact(`${T(d.max)}° / ${T(d.min)}°`,`high / low${hiS.length>1?`. Sources' highs range ${T(Math.min(...hiS))}–${T(Math.max(...hiS))}°`:''}`)}
       ${ok(d.p)&&d.p<0.2&&!(d.rain>0)?fact('Dry','no rain expected by any source'):fact(ok(d.p)?P(d.p):'–',`rain${d.rain!=null?`, ${Math.round(d.rain*100)}% of sources expect 1 mm or more`:''}${wet.length?`. Most likely around ${hhmm(wet.reduce((a,h)=>h.rain>a.rain?h:a).u)}`:''}`)}
-      ${fact(gx?`${W(gx.gmax??gx.gu)} ${wu()}`:'–',`strongest gust${gx?` around ${hhmm(gx.u)}`:''}`)}
-      ${fact(`${W(wm)} ${wu()} ${compass(wdm)}`,`average wind${ok(cc)?`, cloud ${Math.round(cc)}%`:''}${ok(rh)?`, humidity ${Math.round(rh)}%`:''}`)}
+      ${fact(gx?`${W(gx.gmax??gx.gu)} ${wu()}`:'–',`strongest gust${rest?' still to come':''}${gx?`, around ${hhmm(gx.u)}`:''}`)}
+      ${fact(`${W(wm)} ${wu()} ${compass(wdm)}`,`average wind${rest?' for the rest of today':''}${ok(cc)?`, cloud ${Math.round(cc)}%`:''}${ok(rh)?`, humidity ${Math.round(rh)}%`:''}`)}
       ${sunTxt}
-    </div>
+    </div>`;
+}
+function dayDetail(d,i){
+  const hs=hourly().filter(h=>dk(h.u)===d.k&&ok(h.t));
+  return `<div class="ddet">${dayFacts(d,false)}
     <h3 class="dh">Hour by hour</h3>
-    <div class="strip">${hs.map(h=>hourCard(h,hhmm(h.u))).join('')||'<p class="mute">No hours left today.</p>'}</div>
-    <h3 class="dh">By source</h3>
-    <ul class="dsrc">${srcs.map(x=>`<li><span class="dot" style="background:${x.s.col}"></span><span class="dn">${esc(x.s.name)}</span>${icon(x.c)}<span>${T(x.max)}° / ${T(x.min)}°</span><span class="mute">${ok(x.p)?P(x.p):'–'}</span></li>`).join('')}</ul>
+    <div class="strip">${hs.map(h=>hourCard(h,hhmm(h.u))).join('')}</div>
   </div>`;
 }
 function drawChart(){
