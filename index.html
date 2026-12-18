@@ -204,12 +204,25 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 
 <style>
 .days{display:grid;gap:8px}
-.day{display:grid;grid-template-columns:5.5em 32px minmax(0,1fr) 4.5em 5.5em;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.dwrap{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.dwrap.open{border-color:var(--sky2)}
+.day{display:grid;grid-template-columns:5.5em 32px minmax(0,1fr) 4.5em 5.5em 18px;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:8px 12px;min-height:56px;scroll-margin-top:72px}
+.chev{width:18px;height:18px;fill:none;stroke:var(--mute);stroke-width:2;transition:transform .2s}
+.open .chev{transform:rotate(180deg)}
+.ddet{padding:4px 12px 14px;border-top:1px solid var(--line)}
+.dfacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px 0}
+.dfacts b{display:block;font-size:18px;line-height:1.2}.dfacts span{display:block;font-size:13px;color:var(--mute);line-height:1.35}
+.dh{font-size:15px;margin:8px 0}
+.dsrc{list-style:none;margin:0;padding:0}
+.dsrc li{display:grid;grid-template-columns:12px minmax(0,1fr) 24px 5.4em 4.4em;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.dsrc li:first-child{border-top:0}.dsrc svg.i{width:22px;height:22px}.dsrc li>span:nth-last-child(-n+2){text-align:right;white-space:nowrap}
+.dsrc .dn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:480px){.dsrc li{grid-template-columns:12px minmax(0,1fr) 4.8em 4em;gap:6px}.dsrc svg.i{display:none}}
 .rng{position:relative;height:8px;border-radius:4px;background:var(--line)}
 .rng i{position:absolute;height:100%;border-radius:4px;background:linear-gradient(90deg,#5aa3e0,#f0a04b)}
 .pill{font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;text-align:center}
 .High{background:#2fa36b22;color:var(--good)}.Medium{background:#e0a52622;color:#b07d10}.Low{background:#d9534f22;color:var(--bad)}
-@media(max-width:600px){.day{grid-template-columns:4.2em 28px minmax(0,1fr) 4em;font-size:14px}.day .pill{display:none}}
+@media(max-width:600px){.day{grid-template-columns:4.2em 28px minmax(0,1fr) 3em 16px;font-size:14px;gap:8px}.day .pill{display:none}.dfacts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section class="wrap" data-tab="weather">
   <h2>7 days</h2>
@@ -386,13 +399,13 @@ function daily(){
   const per=active().map(r=>{const d=new Map();
     for(const [u,v] of r.hours){const k=dk(u),o=d.get(k)||{t:[],p:0,pn:0,c:[]};o.t.push(v.t);if(ok(v.p)){o.p+=v.p;o.pn++}const h=new Date((u+tz)*1000).getUTCHours();if(v.c&&h>=7&&h<=20)o.c.push(v.c);d.set(k,o)}
     for(const x of r.p6){const o=d.get(dk(x.u));if(o){o.p+=x.a;o.pn++}}
-    return d});
+    return {r,d}});
   const today=dk(Date.now()/1000);
-  const keys=[...new Set(per.flatMap(d=>[...d.keys()]))].filter(k=>k>=today).sort().slice(0,7);
+  const keys=[...new Set(per.flatMap(x=>[...x.d.keys()]))].filter(k=>k>=today).sort().slice(0,7);
   return keys.map(k=>{
-    const src=per.map(d=>d.get(k)).filter(o=>o&&o.t.length>=3).map(o=>({max:Math.max(...o.t),min:Math.min(...o.t),p:o.pn?o.p:null,c:modeCat(o.c)}));
+    const src=per.map(x=>({s:x.r.s,o:x.d.get(k)})).filter(x=>x.o&&x.o.t.length>=3).map(({s,o})=>({s,max:Math.max(...o.t),min:Math.min(...o.t),p:o.pn?o.p:null,c:modeCat(o.c)}));
     const mx=src.map(s=>s.max),p=src.map(s=>s.p).filter(ok);
-    return {k,n:src.length,max:med(mx),min:med(src.map(s=>s.min)),spread:mx.length?Math.max(...mx)-Math.min(...mx):0,rain:p.length?p.filter(x=>x>=1).length/p.length:null,p:med(p),c:modeCat(src.map(s=>s.c).filter(Boolean))};
+    return {k,src,n:src.length,max:med(mx),min:med(src.map(s=>s.min)),spread:mx.length?Math.max(...mx)-Math.min(...mx):0,rain:p.length?p.filter(x=>x>=1).length/p.length:null,p:med(p),c:modeCat(src.map(s=>s.c).filter(Boolean))};
   });
 }
 const conf=s=>s<=2?'High':s<=4?'Medium':'Low';
@@ -690,15 +703,47 @@ function renderAstro(){
 }
 const gcls=g=>!ok(g)?'':g>=75?'g3':g>=50?'g2':'';
 function renderStrip(hs,i){
-  $('#strip').innerHTML=hs.slice(i,i+24).map((h,j)=>`<div class="hr"><div class="mute">${j?hhmm(h.u):'Now'}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div><div class="wnd">${arrow(h.wd)}${W(h.w)}</div><div class="gst ${gcls(h.gu)}">G ${W(h.gu)}</div>${ok(h.gmax)&&ok(h.gu)&&h.gmax-h.gu>=10?`<div class="gmx ${gcls(h.gmax)}">max ${W(h.gmax)}</div>`:''}</div>`).join('');
+  $('#strip').innerHTML=hs.slice(i,i+24).map((h,j)=>hourCard(h,j?hhmm(h.u):'Now')).join('');
   $('#stripu').textContent=`Wind and gusts (G) in ${wu()}. "max" is the strongest gust any model forecasts.`;
 }
+function hourCard(h,lab){return `<div class="hr"><div class="mute">${lab}</div>${icon(h.c)}<b>${T(h.t)}°</b><div class="rain">${h.rain==null?'':Math.round(h.rain*100)+'%'}</div><div class="wnd">${arrow(h.wd)}${W(h.w)}</div><div class="gst ${gcls(h.gu)}">G ${W(h.gu)}</div>${ok(h.gmax)&&ok(h.gu)&&h.gmax-h.gu>=10?`<div class="gmx ${gcls(h.gmax)}">max ${W(h.gmax)}</div>`:''}</div>`}
+let openDay=null;
 function renderDays(){
   const ds=daily();if(!ds.length){$('#days').innerHTML='';return}
+  if(openDay&&!ds.some(d=>d.k===openDay))openDay=null;
   const lo=Math.min(...ds.map(d=>d.min)),hi=Math.max(...ds.map(d=>d.max)),sp=Math.max(1,hi-lo);
-  $('#days').innerHTML=ds.map((d,i)=>`<div class="day"><b>${dname(d.k,i)}</b>${icon(d.c)}
+  $('#days').innerHTML=ds.map((d,i)=>{const open=openDay===d.k;
+    return `<div class="dwrap${open?' open':''}"><button class="day" data-day="${d.k}" aria-expanded="${open}"><b>${dname(d.k,i)}</b>${icon(d.c)}
     <div><div class="rng"><i style="left:${(d.min-lo)/sp*100}%;width:${(d.max-d.min)/sp*100}%"></i></div><div class="mute" style="font-size:13px;margin-top:4px">${T(d.min)}° / ${T(d.max)}° · ${d.rain==null?'':'rain '+Math.round(d.rain*100)+'%'} ${ok(d.p)&&d.p>=0.2?P(d.p):''}</div></div>
-    <b style="text-align:right">${T(d.max)}°</b><span class="pill ${conf(d.spread)}" title="Daily highs spread ${dT(d.spread).toFixed(1)}° across ${d.n} sources">${conf(d.spread)}</span></div>`).join('');
+    <b style="text-align:right">${T(d.max)}°</b><span class="pill ${conf(d.spread)}" title="Daily highs spread ${dT(d.spread).toFixed(1)}° across ${d.n} sources">${conf(d.spread)}</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+    ${open?dayDetail(d,i):''}</div>`}).join('');
+}
+function dayDetail(d,i){
+  const now=Date.now()/1000,hs=hourly().filter(h=>dk(h.u)===d.k&&ok(h.t)&&h.u+3600>now);
+  const all=hourly().filter(h=>dk(h.u)===d.k&&ok(h.t));
+  const g=all.filter(h=>ok(h.gmax??h.gu)),gx=g.length?g.reduce((a,h)=>((h.gmax??h.gu)>(a.gmax??a.gu)?h:a)):null;
+  const [wm,wdm]=vecMean(all.map(h=>[h.w,h.wd])),cc=med(all.map(h=>h.cc)),rh=med(all.map(h=>h.rh));
+  const wet=all.filter(h=>h.rain!=null&&h.rain>=0.5);
+  const fact=(b,t)=>`<div><b>${b}</b><span>${t}</span></div>`;
+  let sunTxt='';
+  if(sun){const r=sun.rise.find(u=>dk(u)===d.k),st=sun.set.find(u=>dk(u)===d.k);
+    const sc=(u,k)=>{const x=u&&skyEvent(u,k);return x?` · colour ${x.score} ${grade(x.score)}`:''};
+    if(r)sunTxt+=fact('Sunrise '+hhmm(r),'daylight '+(st?dur(st-r):'')+sc(r,'rise'));
+    if(st)sunTxt+=fact('Sunset '+hhmm(st),sc(st,'set').replace(' · ','')||'&nbsp;');}
+  const srcs=d.src.slice().sort((a,b)=>b.max-a.max);
+  return `<div class="ddet">
+    <div class="dfacts">
+      ${fact(`${T(d.max)}° / ${T(d.min)}°`,`high / low. Sources' highs range ${T(Math.min(...srcs.map(x=>x.max)))}–${T(Math.max(...srcs.map(x=>x.max)))}°`)}
+      ${ok(d.p)&&d.p<0.2&&!(d.rain>0)?fact('Dry','no rain expected by any source'):fact(ok(d.p)?P(d.p):'–',`rain${d.rain!=null?`, ${Math.round(d.rain*100)}% of sources expect 1 mm or more`:''}${wet.length?`. Most likely around ${hhmm(wet.reduce((a,h)=>h.rain>a.rain?h:a).u)}`:''}`)}
+      ${fact(gx?`${W(gx.gmax??gx.gu)} ${wu()}`:'–',`strongest gust${gx?` around ${hhmm(gx.u)}`:''}`)}
+      ${fact(`${W(wm)} ${wu()} ${compass(wdm)}`,`average wind${ok(cc)?`, cloud ${Math.round(cc)}%`:''}${ok(rh)?`, humidity ${Math.round(rh)}%`:''}`)}
+      ${sunTxt}
+    </div>
+    <h3 class="dh">Hour by hour</h3>
+    <div class="strip">${hs.map(h=>hourCard(h,hhmm(h.u))).join('')||'<p class="mute">No hours left today.</p>'}</div>
+    <h3 class="dh">By source</h3>
+    <ul class="dsrc">${srcs.map(x=>`<li><span class="dot" style="background:${x.s.col}"></span><span class="dn">${esc(x.s.name)}</span>${icon(x.c)}<span>${T(x.max)}° / ${T(x.min)}°</span><span class="mute">${ok(x.p)?P(x.p):'–'}</span></li>`).join('')}</ul>
+  </div>`;
 }
 function drawChart(){
   const svg=$('#chart'),w=svg.clientWidth||600,h=280,pad={l:34,r:8,t:10,b:24};
@@ -742,6 +787,7 @@ $('#alog').addEventListener('click',async e=>{const id=e.target.id,msg=$('#amsg'
   if(id==='acopy'){try{await navigator.clipboard.writeText(acsv());msg.textContent='Copied. Paste it into a note or email to keep a copy.'}catch{msg.textContent='Copy was blocked by the browser. Try Export instead.'}}
   if(id==='aclr'){if(!aclrArmed){aclrArmed=true;e.target.textContent='Tap again to clear';setTimeout(()=>{aclrArmed=false;const b=$('#aclr');if(b)b.textContent='Clear'},4000);return}
     for(const k in alog)if(alog[k].rating!=null)delete alog[k];store.set('alog',alog);aclrArmed=false;renderAstro()}});
+$('#days').addEventListener('click',e=>{const b=e.target.closest('button.day');if(!b)return;openDay=openDay===b.dataset.day?null:b.dataset.day;renderDays();if(openDay)b.isConnected||document.querySelector(`button.day[data-day="${openDay}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'})});
 /* ---------- tabs ---------- */
 const TABS=['weather','sky','astro'];
 function showTab(){let t=location.hash.slice(1);if(!TABS.includes(t))t=store.get('tab','weather');if(!TABS.includes(t))t='weather';
