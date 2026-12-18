@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Skycast – multi-source weather</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
@@ -28,11 +28,20 @@ svg.i{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 <style>
 header{background:var(--sky);color:#fff;padding:14px 0 0}
 .hero{background:linear-gradient(180deg,var(--sky),var(--sky2));color:#fff;padding:4px 0 26px}
-.tabs{display:flex;gap:4px;padding:10px 0 0;margin-top:12px}
-.tabs a{flex:1;text-align:center;color:#ffffffc0;text-decoration:none;font-weight:700;font-size:15px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:10px 10px 0 0}
-.tabs a[aria-selected=true]{background:var(--bg);color:var(--ink)}
-.tabs a:focus-visible{outline:3px solid var(--acc)}
-.tabbar{position:sticky;top:0;z-index:4;background:var(--sky)}
+.tabbar{position:sticky;top:0;z-index:6;background:var(--sky);padding:10px 0;box-shadow:0 2px 10px #0003}
+.tabs{display:flex;gap:8px}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 10px;border-radius:12px;background:#ffffff1a;border:1px solid #ffffff33;color:#fff;text-decoration:none;font-weight:800;font-size:16px;-webkit-tap-highlight-color:transparent}
+.tabs a svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs a[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#1a0d00;box-shadow:0 2px 8px #0004}
+.tabs a:not([aria-selected=true]):hover{background:#ffffff2e}
+.tabs a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media(max-width:700px){
+ .tabbar{position:fixed;top:auto;bottom:0;left:0;right:0;padding:6px 0 calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px #0005;border-top:1px solid #ffffff2a}
+ .tabs{gap:4px;padding:0 6px}
+ .tabs a{flex-direction:column;gap:3px;min-height:60px;padding:6px 2px;font-size:12.5px;font-weight:700;background:none;border-color:transparent;line-height:1.15;text-align:center}
+ .tabs a svg{width:26px;height:26px}
+ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+}
 body[data-tab] [data-tab]{display:none}
 body[data-tab=weather] [data-tab=weather],body[data-tab=sky] [data-tab=sky],body[data-tab=astro] [data-tab=astro]{display:block}
 .pl{font-size:15px;opacity:.85;margin-top:8px}
@@ -67,9 +76,9 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
   </div>
 </header>
 <div class="tabbar"><nav class="wrap tabs" role="tablist" aria-label="Sections">
-  <a href="#weather" role="tab" id="t-weather" aria-selected="true">Weather</a>
-  <a href="#sky" role="tab" id="t-sky" aria-selected="false">Sunrise &amp; sunset</a>
-  <a href="#astro" role="tab" id="t-astro" aria-selected="false">Astro</a>
+  <a href="#weather" role="tab" id="t-weather" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 2.5v1M2.5 8h1M4.2 4.2l.7.7M11.8 4.2l-.7.7"/><path d="M7 19h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 19z"/></svg><span>Weather</span></a>
+  <a href="#sky" role="tab" id="t-sky" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17a5 5 0 0 1 10 0M3 17h18M5 21h14M12 3v4M4.9 9.9l1.4 1.4M19.1 9.9l-1.4 1.4M9.5 5.5L12 3l2.5 2.5"/></svg><span>Sunrise &amp; sunset</span></a>
+  <a href="#astro" role="tab" id="t-astro" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M17 3l.6 1.4L19 5l-1.4.6L17 7l-.6-1.4L15 5l1.4-.6z"/></svg><span>Astro</span></a>
 </nav></div>
 <div class="hero" data-tab="weather">
   <div class="wrap">
