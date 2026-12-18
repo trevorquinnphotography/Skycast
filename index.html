@@ -9,6 +9,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f6f9,#0c141c);--card:light-dark(#fff,#15202b);--ink:light-dark(#122230,#e6edf3);--mute:light-dark(#5b6b78,#93a4b2);--line:light-dark(#dde5ec,#24313d);--sky:#0b3a66;--sky2:#14588f;--acc:#ff8a3d;--good:#2fa36b;--warn:#e0a526;--bad:#d9534f}
 *{box-sizing:border-box;min-width:0}
+html{scrollbar-gutter:stable}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
 h2{font-size:22px;margin:0 0 12px;line-height:1.15}
 .wrap{max-width:1100px;margin:0 auto;padding:0 16px}
@@ -133,7 +134,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 <section class="wrap" data-tab="sky">
   <h2>Sunrise and sunset colour</h2>
   <p class="mute" style="margin-top:-6px">How likely the clouds are to light up, judged from cloud at each height, low cloud on the horizon toward the sun, and rain. Each forecast model is scored on its own, and the range shows how much they agree.</p>
-  <div class="sky" id="sky"></div>
+  <div class="sky" id="skycards"></div>
   <div class="week" id="week"></div>
 </section>
 
@@ -533,7 +534,7 @@ function savePred(e,x){
 }
 function pruneLog(){const cut=Date.now()/1000-3*86400;for(const k in log){const o=log[k];if(o.rating==null&&o.u<cut)delete log[k]}}
 function renderSky(){
-  if(!sun){$('#sky').innerHTML='<div class="card mute">Loading sunrise and sunset…</div>';$('#week').innerHTML='';return}
+  if(!sun){$('#skycards').innerHTML='<div class="card mute">Loading sunrise and sunset…</div>';$('#week').innerHTML='';return}
   const now=Date.now()/1000;
   const evs=[];sun.rise.forEach((u,i)=>{evs.push({u,kind:'rise'});evs.push({u:sun.set[i],kind:'set'})});
   evs.sort((a,b)=>a.u-b.u);
@@ -559,7 +560,7 @@ function renderSky(){
       <div class="mute" style="font-size:14px">Estimated base of low cloud: ${H(x.base)}</div>
       <div class="winds"><span>${arrow(x.wd)}Surface ${W(x.w)} ${wu()} ${compass(x.wd)}, gusts ${W(x.gu)}</span>${ok(x.w850)?`<span>~1.5 km ${W(x.w850)} ${wu()}</span>`:''}${ok(x.w300)?`<span>~9 km ${W(x.w300)} ${wu()}</span>`:''}</div>
       ${x.why?`<div class="why">${esc(x.why)}</div>`:''}${rate}</div>`};
-  $('#sky').innerHTML=[...past,...up].map(card).join('');
+  $('#skycards').innerHTML=[...past,...up].map(card).join('');
   $('#week').innerHTML=sun.set.map((s,i)=>{const r=skyEvent(sun.rise[i],'rise'),t=skyEvent(s,'set');const k=dk(s);
     const cell=(x,n)=>x?`<div><span class="dot" style="background:${gcol(x.score)}"></span>${n} ${x.score}</div>`:`<div class="mute">${n} –</div>`;
     return `<div class="wk"><b>${dname(k,i)}</b>${cell(r,'Rise')}${cell(t,'Set')}</div>`}).join('');
@@ -860,11 +861,17 @@ $('#days').addEventListener('click',e=>{const b=e.target.closest('button.day');i
 const TABS=['weather','sky','astro'];
 function showTab(){let t=location.hash.slice(1);if(!TABS.includes(t))t=store.get('tab','weather');if(!TABS.includes(t))t='weather';
   document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather')drawChart()}
-addEventListener('hashchange',()=>{showTab();scrollTo(0,0)});
+/* switch tabs without the page jumping: keep the tab bar where it is */
+function keepPlace(){const bar=document.querySelector('.tabbar');if(getComputedStyle(bar).position==='fixed'){scrollTo(0,0);return}
+  const top=document.querySelector('header').offsetHeight;if(scrollY>top)scrollTo(0,top)}
+document.querySelector('.tabs').addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();
+  if(location.hash!==a.getAttribute('href'))history.pushState(null,'',a.getAttribute('href'));showTab();keepPlace()});
+addEventListener('popstate',showTab);
+addEventListener('hashchange',showTab);
 showTab();
 /* ---------- events ---------- */
 $('#srcs').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;e.target.checked?off.delete(id):off.add(id);store.set('off',[...off]);renderAll()});
-$('#sky').addEventListener('click',e=>{const b=e.target.closest('button[data-rate]');if(b)rate(b.dataset.rate,+b.dataset.v)});
+$('#skycards').addEventListener('click',e=>{const b=e.target.closest('button[data-rate]');if(b)rate(b.dataset.rate,+b.dataset.v)});
 let clrArmed=false;
 $('#log').addEventListener('click',async e=>{const id=e.target.id,msg=$('#lmsg');
   if(id==='lexp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));a.download='skycast-sky-log.csv';document.body.appendChild(a);a.click();a.remove()}
