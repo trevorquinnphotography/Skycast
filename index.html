@@ -402,7 +402,7 @@ function renderWarnings(){
   if(!warns.ok){el.innerHTML=`<a class="wbar" href="https://www.met.ie/warnings" style="--wc:#9aa7b4"><b>Met Éireann warnings</b><span>Tap to check current weather warnings</span></a>`;return}
   if(!list.length){el.innerHTML=`<a class="wbar none" href="https://www.met.ie/warnings"><b>No Met Éireann weather warnings</b><span>in force for Ireland right now</span></a>`;return}
   el.innerHTML=list.slice(0,4).map(w=>{const l=lvl(w),fmt=d=>d?new Date(d).toLocaleString('en-IE',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'';
-    return `<a class="wbar" href="https://www.met.ie/warnings" style="--wc:${col(l)}"><b>${esc((l?l[0].toUpperCase()+l.slice(1)+' ':'')+(w.type||'weather')+' warning')}</b><span>${esc(w.headline||w.description||'')}${w.onset?` · ${esc(fmt(w.onset))} to ${esc(fmt(w.expiry))}`:''}</span></a>`}).join('');
+    return `<a class="wbar" href="https://www.met.ie/warnings" style="--wc:${col(l)}"><b>${esc((l?l[0].toUpperCase()+l.slice(1)+' ':'')+(w.type||'weather')+' warning')}</b><span>${esc(String(w.headline||w.description||'').replace(/^status\s+\w+\s*[-–:]\s*/i,''))}${w.onset?` · ${esc(fmt(w.onset))} to ${esc(fmt(w.expiry))}`:''}</span></a>`}).join('');
 }
 async function fetchMET(lat,lon){
   const j=await getJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${(+lat).toFixed(4)}&lon=${(+lon).toFixed(4)}`);
