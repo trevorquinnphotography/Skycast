@@ -24,7 +24,7 @@ from PIL import Image
 BASE = "https://opendata2.met.ie/radar/latest/"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 KEEP_SECONDS = 2 * 3600 + 600
-VERSION = 2  # bump to rebuild existing frames after a processing change
+VERSION = 3  # bump to rebuild existing frames after a processing change
 NEAR_MASK_M = 12000  # ignore the first 12 km around each radar (ground clutter)
 # Area covered by the image (degrees) and its size in pixels (~1 km per pixel).
 SOUTH, NORTH, WEST, EAST = 50.9, 55.9, -11.3, -4.7

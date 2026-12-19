@@ -918,7 +918,7 @@ async function radarLoad(){
   if(!R.shown||!R.frames.includes(R.shown))R.idx=nowIdx;else R.idx=R.frames.indexOf(R.shown);
   sl.value=R.idx;
   $('#rstart').textContent=R.frames.length?hhmm(R.frames[0].t):'';$('#rend').textContent=R.frames.length?hhmm(R.frames[R.frames.length-1].t):'';
-  const nowPct=R.frames.length>1?nowIdx/(R.frames.length-1)*100:50;$('.rtl span:nth-child(2)').style.cssText=`position:relative;left:${nowPct-50}%`;
+  const nowPct=R.frames.length>1?nowIdx/(R.frames.length-1)*100:50,nowEl=$('.rtl span:nth-child(2)'),atEnd=nowIdx>=R.frames.length-1;nowEl.hidden=atEnd;nowEl.style.cssText=`position:relative;left:${nowPct-50}%`;if(atEnd&&R.frames.length)$('#rend').textContent='Now';
   radarShow(R.idx);
 }
 async function radarForecast(){
