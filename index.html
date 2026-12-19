@@ -174,7 +174,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
     <div class="rtl"><span id="astart"></span><span id="anow">Now</span><span id="aend"></span></div>
   </div>
   <div class="rleg" id="aleg"></div>
-  <p class="mute" style="font-size:13px;margin:8px 0 14px">The first frame is the latest infrared satellite image from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>), showing where the cloud actually is. After that: total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
+  <p class="mute" style="font-size:13px;margin:8px 0 14px">The first frame is the latest GeoColour satellite image from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>), showing where the cloud actually is; at night it's infrared, with low cloud picked out. After that: total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
   <div class="nkey"><span><b style="color:var(--ink)">Cloud:</b></span><span><i style="background:#0b1d3a"></i>Clear</span><span><i style="background:#3d5a80"></i>Mixed</span><span><i style="background:#98a6b3"></i>Cloudy</span><span><i style="background:#0b1d3a;box-shadow:inset 0 0 0 4px #0b1d3a,inset 0 0 0 7px #fff6c8"></i>Moon up</span></div>
   <div class="nkey"><span><b style="color:var(--ink)">Seeing:</b></span><span><i style="background:#1b7f5a"></i>Excellent</span><span><i style="background:#5fae6e"></i>Good</span><span><i style="background:#c9a24a"></i>Average</span><span><i style="background:#d9774a"></i>Poor</span><span><i style="background:#b23a48"></i>Bad</span></div>
   <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;min-height:28px">How seeing and transparency are worked out</summary>
@@ -985,11 +985,11 @@ const relT=t=>{const m=Math.round((t-Date.now()/1000)/60);return Math.abs(m)<6?'
 const legend=k=>LEG[k].map(([c,n])=>`<span><i style="background:${c}"></i>${n}</span>`).join('');
 let mapMode=store.get('mapmode','rain');if(!LEG[mapMode])mapMode='rain';
 const SAT_WMS='https://view.eumetsat.int/geoserver/wms';
-/* Hourly Meteosat (MTG) infrared images: cloud shows day and night. Hourly frames only (free of licensing). */
+/* Hourly Meteosat (MTG) GeoColour images: true colour by day, infrared with low-cloud detection at night. Hourly frames only (free of licensing). */
 function satFrames(hours){
   const now=Date.now()/1000,latest=Math.floor((now-35*60)/3600)*3600,out=[];
   for(let k=hours-1;k>=0;k--){const t=latest-k*3600,iso=new Date(t*1000).toISOString().replace('.000','');
-    out.push({t,kind:'obs',badge:'Satellite',op:1,make:()=>L.tileLayer.wms(SAT_WMS,{layers:'mtg_fd:ir105_hrfi',format:'image/jpeg',version:'1.3.0',time:iso,className:'satir',zIndex:4,maxZoom:10,attribution:'<a href="https://www.eumetsat.int/">EUMETSAT</a>'})})}
+    out.push({t,kind:'obs',badge:'Satellite',op:1,make:()=>L.tileLayer.wms(SAT_WMS,{layers:'mtg_fd:rgb_geocolour',format:'image/jpeg',version:'1.3.0',time:iso,className:'satgeo',zIndex:4,maxZoom:10,attribution:'<a href="https://www.eumetsat.int/">EUMETSAT</a>'})})}
   return out;
 }
 let radarSrc='';
