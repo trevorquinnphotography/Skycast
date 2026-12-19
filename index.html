@@ -174,7 +174,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
     <div class="rtl"><span id="astart"></span><span id="anow">Now</span><span id="aend"></span></div>
   </div>
   <div class="rleg" id="aleg"></div>
-  <p class="mute" style="font-size:13px;margin:8px 0 14px">The first two frames are the latest satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>): infrared cloud in white, then a night view where low cloud and fog show pale blue (infrared alone can miss them). After that: total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
+  <p class="mute" id="anote" style="font-size:13px;margin:8px 0 14px">The first two frames are the latest satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>): infrared cloud in white, then a night view where low cloud and fog show pale blue (infrared alone can miss them). After that: total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
   <div class="nkey"><span><b style="color:var(--ink)">Cloud:</b></span><span><i style="background:#0b1d3a"></i>Clear</span><span><i style="background:#3d5a80"></i>Mixed</span><span><i style="background:#98a6b3"></i>Cloudy</span><span><i style="background:#0b1d3a;box-shadow:inset 0 0 0 4px #0b1d3a,inset 0 0 0 7px #fff6c8"></i>Moon up</span></div>
   <div class="nkey"><span><b style="color:var(--ink)">Seeing:</b></span><span><i style="background:#1b7f5a"></i>Excellent</span><span><i style="background:#5fae6e"></i>Good</span><span><i style="background:#c9a24a"></i>Average</span><span><i style="background:#d9774a"></i>Poor</span><span><i style="background:#b23a48"></i>Bad</span></div>
   <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;min-height:28px">How seeing and transparency are worked out</summary>
@@ -321,7 +321,7 @@ footer{padding:24px 0 40px;font-size:13px;color:var(--mute)}
   <p class="mute" style="margin-top:-6px">Untick a source to leave it out of every consensus figure. "Now" shows how far each source is from the median.</p>
   <div class="srcs" id="srcs"></div>
 </section>
-<footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Irish forecasts and warnings include data from <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0). Sun and moon times by <a href="https://github.com/mourner/suncalc">SunCalc</a>. Consensus is the median of the sources you keep switched on.</footer>
+<footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> and <a href="https://www.dwd.de/">DWD</a> ICON-EU open data (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Irish forecasts and warnings include data from <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0). Sun and moon times by <a href="https://github.com/mourner/suncalc">SunCalc</a>. Consensus is the median of the sources you keep switched on.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="suncalc.js"></script>
@@ -953,7 +953,7 @@ class SkyMap{
     $('#'+p+'slider').addEventListener('input',e=>{this.play(false);this.show(+e.target.value)});
     $('#'+p+'play').addEventListener('click',()=>this.play(!this.timer));}
   init(){if(this.map||!window.L)return;
-    this.map=L.map(this.el,{scrollWheelZoom:false,minZoom:4,maxZoom:10}).setView([place.lat,place.lon],7);
+    this.map=L.map(this.el,{scrollWheelZoom:false,minZoom:4,maxZoom:10}).setView([place.lat,place.lon],this.opt.zoom||7);
     this.bases={map:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}),
       sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:10,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'})};
     this.setBase(this.opt.base?.()||'map');
@@ -1005,39 +1005,61 @@ async function radarPast(){
   try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');radarSrc='rv';
     return (j.radar?.past||[]).map(f=>({t:f.time,kind:'obs',badge:'Radar',op:.8,make:()=>L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{maxNativeZoom:7,maxZoom:10,zIndex:5})}))}catch{radarSrc='';return []}
 }
+/* Sharp forecast images (DWD ICON-EU, ~7 km) for Ireland and Britain, made by the GitHub job */
+const MODEL='https://raw.githubusercontent.com/trevorquinnphotography/Skycast/model-data/';
+const MD={k:'',p:null};
+async function modelData(){
+  const k=Math.floor(Date.now()/600e3);
+  if(MD.k!==k){MD.k=k;MD.p=getJSON(MODEL+'model/index.json?m='+k).catch(()=>null)}
+  const ix=await MD.p,lat=+place.lat,lon=+place.lon;
+  if(!ix||!ix.frames?.length)return null;
+  const [[s,w],[n,e]]=ix.bounds;
+  if(lat<s+0.5||lat>n-0.5||lon<w+0.8||lon>e-0.8)return null;
+  if(ix.frames[ix.frames.length-1].t<Date.now()/1000+6*3600)return null;
+  return ix;
+}
+const mFrame=(ix,f,key,kind,badge,op)=>({t:f.t,kind,badge,op,src:'model',make:()=>L.imageOverlay(MODEL+f[key],ix.bounds,{zIndex:5})});
+let wSrc='';
 const wmap=new SkyMap('r','map',{
   base:()=>mapMode==='cloud'?'sat':'map',
   async frames(){
-    const now=Date.now()/1000,cur=Math.floor(now/3600)*3600;let d=null;try{d=await gridData()}catch{}
-    if(mapMode==='rain'){const past=await radarPast(),last=past.length?past[past.length-1].t:now,fc=[];
-      if(d)d.t.forEach((t,ti)=>{if(t>last&&t<=now+12*3600)fc.push({...gridFrame(d,'p',ti,rainCol,'fc'),badge:'Forecast'})});
-      return {frames:[...past,...fc],start:Math.max(0,past.length-1),nowIdx:past.length?past.length-1:-1}}
-    if(mapMode==='cloud'){const past=satFrames(3),last=past[past.length-1].t,fc=[];
-      if(d)d.t.forEach((t,ti)=>{if(t>last+1800&&t<=now+12*3600)fc.push({...gridFrame(d,'cc',ti,cloudCol,'fc'),badge:'Forecast',op:.95})});
-      return {frames:[...past,...fc],start:past.length-1,nowIdx:past.length-1}}
-    if(!d)return {frames:[],start:0};
-    const fr=[];d.t.forEach((t,ti)=>{if(t>=cur&&t<=now+12*3600)fr.push({...gridFrame(d,'ws',ti,windCol,'fc',true),badge:'Forecast',op:.85})});
-    return {frames:fr,start:0,nowIdx:0}},
+    const now=Date.now()/1000,cur=Math.floor(now/3600)*3600,ix=await modelData();wSrc=ix?'model':'grid';
+    const fc=async(key,from,to,col,arrows,op)=>{
+      if(ix)return ix.frames.filter(f=>f.t>=from&&f.t<=to).map(f=>mFrame(ix,f,key==='cc'?'cloud':key==='p'?'rain':'wind','fc','Forecast',op));
+      let d=null;try{d=await gridData()}catch{}if(!d)return [];
+      const out=[];d.t.forEach((t,ti)=>{if(t>=from&&t<=to)out.push({...gridFrame(d,key,ti,col,'fc',arrows),badge:'Forecast',op})});return out};
+    if(mapMode==='rain'){const past=await radarPast(),last=past.length?past[past.length-1].t:now,f=await fc('p',last+1,now+12*3600,rainCol,false,.85);
+      return {frames:[...past,...f],start:Math.max(0,past.length-1),nowIdx:past.length?past.length-1:-1}}
+    if(mapMode==='cloud'){const past=satFrames(3),last=past[past.length-1].t,f=await fc('cc',last+1801,now+12*3600,cloudCol,false,.95);
+      return {frames:[...past,...f],start:past.length-1,nowIdx:past.length-1}}
+    const f=await fc('ws',cur,now+12*3600,windCol,true,.85);return {frames:f,start:0,nowIdx:0}},
   label:f=>{const n=Date.now()/1000;return `${hhmm(f.t)} · ${f.kind!=='obs'&&f.t<=n&&n<f.t+3600?'this hour':relT(f.t)}`},
   after(){
-    this.setBase(mapMode==='cloud'?'sat':'map');$('#rleg').innerHTML=legend(mapMode)+(mapMode==='wind'?`<span>${wu()==='mph'?'km/h':'km/h'}, arrows show where it's blowing</span>`:'');
-    const me=radarSrc==='me';
-    $('#rnote').innerHTML=mapMode==='rain'?(me?'Up to now: real radar from Met Éireann\'s Dublin and Shannon radars, every 5 minutes for the last 2 hours. Data <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0), processed by Skycast. ':radarSrc==='rv'?'Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). ':'')+'After now: rain forecast by the weather models for the next 12 hours, on a grid about 50 km apart, so it shows where rain is expected rather than exact showers.'
-      :mapMode==='cloud'?'Up to now: hourly infrared satellite images from Meteosat (<a href=\"https://www.eumetsat.int/\">EUMETSAT</a>), with cloud shown in white over a satellite map, day and night. Very low cloud and fog can be faint in infrared. The newest is about 35–95 minutes old. After now: total cloud forecast by the weather models for the next 12 hours, on a grid about 50 km apart.'
-      :'Average wind forecast by the weather models for the next 12 hours (colours in km/h). Gusts are stronger; see the hourly forecast for gusts at your location.';
-    const a=this.map.attributionControl;for(const x of ['<a href="https://www.rainviewer.com/">RainViewer</a>','<a href="https://www.met.ie/">Met Éireann</a>','<a href="https://open-meteo.com/">Open-Meteo</a>'])a.removeAttribution(x);
-    if(mapMode==='rain'&&me)a.addAttribution('<a href="https://www.met.ie/">Met Éireann</a>');if(mapMode==='rain'&&radarSrc==='rv')a.addAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');a.addAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>');
+    this.setBase(mapMode==='cloud'?'sat':'map');$('#rleg').innerHTML=legend(mapMode)+(mapMode==='wind'?`<span>km/h, arrows show where it's blowing</span>`:'');
+    const me=radarSrc==='me',md=wSrc==='model';
+    const fcTxt=md?'forecast by the ICON-EU model (<a href="https://www.dwd.de/">DWD</a>, about 7 km detail)':'forecast by the weather models, on a grid about 50 km apart';
+    $('#rnote').innerHTML=mapMode==='rain'?(me?'Up to now: real radar from Met Éireann\'s Dublin and Shannon radars, every 5 minutes for the last 2 hours. Data <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0), processed by Skycast. ':radarSrc==='rv'?'Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). ':'')+`After now: rain ${fcTxt}, hour by hour for the next 12 hours.`
+      :mapMode==='cloud'?`Up to now: hourly infrared satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>), with cloud shown in white, day and night. Very low cloud and fog can be faint in infrared. After now: total cloud ${fcTxt}, for the next 12 hours.`
+      :`Average wind ${fcTxt}, for the next 12 hours (colours in km/h). Gusts are stronger; see the hourly forecast for gusts at your location.`;
+    const a=this.map.attributionControl;for(const x of ['<a href="https://www.rainviewer.com/">RainViewer</a>','<a href="https://www.met.ie/">Met Éireann</a>','<a href="https://open-meteo.com/">Open-Meteo</a>','<a href="https://www.dwd.de/">DWD</a>'])a.removeAttribution(x);
+    if(mapMode==='rain'&&me)a.addAttribution('<a href="https://www.met.ie/">Met Éireann</a>');if(mapMode==='rain'&&radarSrc==='rv')a.addAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');
+    a.addAttribution(md?'<a href="https://www.dwd.de/">DWD</a>':'<a href="https://open-meteo.com/">Open-Meteo</a>');
   }
 });
 wmap.opt.after=wmap.opt.after.bind(wmap);
+let aSrc='';
 const amap=new SkyMap('a','amap',{
   base:()=>'sat',
+  zoom:6,
   async frames(){
-    const now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0,empty:'No astronomical darkness in the next day'};let d=null;try{d=await gridData()}catch{}
-    const sat=satFrames(1)[0],geo={...satFrames(1,'geo')[0],badge:'Night view'},fr=[sat,geo];if(d)d.t.forEach((t,ti)=>{if(t>=Math.floor(n.start/3600)*3600&&t<=n.end&&t>sat.t+1800)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})});
+    const now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0,empty:'No astronomical darkness in the next day'};
+    const sat=satFrames(1)[0],geo={...satFrames(1,'geo')[0],badge:'Night view'},fr=[sat,geo],from=Math.max(Math.floor(n.start/3600)*3600,sat.t+1801),ix=await modelData();aSrc=ix?'model':'grid';
+    if(ix)ix.frames.filter(f=>f.t>=from&&f.t<=n.end).forEach(f=>fr.push(mFrame(ix,f,'cloud','dark','Dark',.95)));
+    else{let d=null;try{d=await gridData()}catch{}if(d)d.t.forEach((t,ti)=>{if(t>=from&&t<=n.end)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})})}
     return {frames:fr,start:0,nowIdx:0}},
   label:f=>{if(f.kind==='obs')return f.sat==='geo'?`${hhmm(f.t)} · low cloud and fog in blue`:`${hhmm(f.t)} · latest satellite`;const k=dk(f.t),today=dk(Date.now()/1000);return `${hhmm(f.t)} · ${k===today?'tonight':new Date(Date.parse(k+'T12:00:00Z')).toLocaleDateString('en',{weekday:'short',timeZone:'UTC'})}`},
-  after(){$('#aleg').innerHTML=legend('cloud');this.map.attributionControl.addAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>')}
+  after(){$('#aleg').innerHTML=legend('cloud');const a=this.map.attributionControl;a.removeAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>');a.removeAttribution('<a href="https://www.dwd.de/">DWD</a>');a.addAttribution(aSrc==='model'?'<a href="https://www.dwd.de/">DWD</a>':'<a href="https://open-meteo.com/">Open-Meteo</a>');
+    $('#anote').innerHTML=`The first two frames are the latest satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>): infrared cloud in white, then a night view where low cloud and fog show pale blue (infrared alone can miss them). After that: total cloud ${aSrc==='model'?'forecast by the ICON-EU model (<a href="https://www.dwd.de/">DWD</a>, about 7 km detail)':'forecast by the weather models (grid about 50 km apart)'} for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear.`}
 });
 amap.opt.after=amap.opt.after.bind(amap);
 function mapsMove(){wmap.move();amap.move()}
