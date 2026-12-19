@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Skycast – multi-source weather</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f6f9,#0c141c);--card:light-dark(#fff,#15202b);--ink:light-dark(#122230,#e6edf3);--mute:light-dark(#5b6b78,#93a4b2);--line:light-dark(#dde5ec,#24313d);--sky:#0b3a66;--sky2:#14588f;--acc:#ff8a3d;--good:#2fa36b;--warn:#e0a526;--bad:#d9534f}
@@ -218,6 +219,33 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 </section>
 
 <style>
+#map{height:360px;border-radius:14px;border:1px solid var(--line);background:#cfd8df;z-index:0}
+.rctl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;margin-top:10px}
+#rplay{width:48px;padding:0;font-size:18px}
+#rslider{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.rtl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);grid-column:2}
+#rtime{font-weight:800;font-size:17px}
+#rkind{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:8px;vertical-align:middle}
+#rkind.obs{background:#2b7bd622;color:#2b7bd6}#rkind.fc{background:#ff8a3d26;color:#c46a12}
+.rleg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--mute);margin-top:8px}
+.rleg i{display:inline-block;width:14px;height:10px;border-radius:2px;vertical-align:middle;margin-right:3px}
+.leaflet-container{font:inherit}
+@media(max-width:600px){#map{height:300px}}
+</style>
+<section class="wrap" data-tab="weather">
+  <h2>Rain radar</h2>
+  <div id="map" role="img" aria-label="Rain radar map"></div>
+  <div class="rctl">
+    <button id="rplay" aria-label="Play">▶</button>
+    <div><span id="rtime">Loading radar…</span><span id="rkind"></span></div>
+    <input type="range" id="rslider" min="0" max="0" value="0" aria-label="Radar time" style="grid-column:1/-1">
+    <div class="rtl" style="grid-column:1/-1"><span id="rstart"></span><span>Now</span><span id="rend"></span></div>
+  </div>
+  <div class="rleg"><span><i style="background:#9ecae1"></i>Light</span><span><i style="background:#4292c6"></i>Moderate</span><span><i style="background:#08519c"></i>Heavy</span><span><i style="background:#54278f"></i>Very heavy</span></div>
+  <p class="mute" style="font-size:13px;margin:8px 0 0">Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). After now: rain forecast by the weather models for the next 12 hours, drawn on a coarser grid, so it shows where rain is expected rather than exact showers.</p>
+</section>
+
+<style>
 .days{display:grid;gap:8px}
 .dwrap{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .dwrap.open{border-color:var(--sky2)}
@@ -273,6 +301,7 @@ footer{padding:24px 0 40px;font-size:13px;color:var(--mute)}
 </section>
 <footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Irish forecasts and warnings include data from <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0). Sun and moon times by <a href="https://github.com/mourner/suncalc">SunCalc</a>. Consensus is the median of the sources you keep switched on.</footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="suncalc.js"></script>
 <script>
 {
@@ -440,6 +469,7 @@ async function load(){
   results=srcList.map(s=>({s,state:'loading'}));
   sun=null;renderAll();
   renderWarnings();if(!warns)fetchWarnings();
+  if(R.map)radarMove();
   air=null;fetchAir(lat,lon).then(x=>{if(id!==loadId)return;air=x;renderAll()}).catch(()=>{});
   fetchSky(lat,lon).then(x=>{if(id!==loadId)return;tz=x.tz;sun=x;renderAll()}).catch(()=>{});
   srcList.forEach((s,i)=>{const t0=performance.now();
@@ -857,10 +887,76 @@ $('#alog').addEventListener('click',async e=>{const id=e.target.id,msg=$('#amsg'
   if(id==='aclr'){if(!aclrArmed){aclrArmed=true;e.target.textContent='Tap again to clear';setTimeout(()=>{aclrArmed=false;const b=$('#aclr');if(b)b.textContent='Clear'},4000);return}
     for(const k in alog)if(alog[k].rating!=null)delete alog[k];store.set('alog',alog);aclrArmed=false;renderAstro()}});
 $('#days').addEventListener('click',e=>{const b=e.target.closest('button.day');if(!b)return;openDay=openDay===b.dataset.day?null:b.dataset.day;renderDays();if(openDay)b.isConnected||document.querySelector(`button.day[data-day="${openDay}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'})});
+
+/* ---------- rain radar: RainViewer past frames + model forecast frames ---------- */
+const R={map:null,frames:[],idx:0,timer:null,host:'',fcKey:'',shown:null};
+const rainCol=mm=>mm<0.1?null:mm<0.5?[158,202,225,.55]:mm<1?[107,174,214,.65]:mm<2?[66,146,198,.72]:mm<4?[33,113,181,.78]:mm<8?[8,81,156,.82]:[84,39,143,.85];
+function radarInit(){
+  if(R.map||!window.L)return;
+  R.map=L.map('map',{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:4,maxZoom:10}).setView([place.lat,place.lon],7);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(R.map);
+  R.map.attributionControl.addAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');
+  R.marker=L.circleMarker([place.lat,place.lon],{radius:6,color:'#fff',weight:2,fillColor:'#ff8a3d',fillOpacity:1}).addTo(R.map);
+  R.pk=place.lat+','+place.lon;radarLoad();setInterval(radarLoad,5*60e3);
+}
+function radarMove(){if(!R.map)return;const pk=place.lat+','+place.lon;if(R.pk===pk)return;R.pk=pk;R.map.setView([place.lat,place.lon],R.map.getZoom());R.marker.setLatLng([place.lat,place.lon]);R.fcKey='';radarLoad()}
+async function radarLoad(){
+  let past=[];
+  try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');R.host=j.host;past=(j.radar?.past||[]).map(f=>({t:f.time,kind:'obs',path:f.path}))}catch{}
+  let fc=R.frames.filter(f=>f.kind==='fc');
+  const key=`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${Math.floor(Date.now()/3600e3)}`;
+  if(R.fcKey!==key){try{fc=await radarForecast();R.fcKey=key}catch{fc=[]}}
+  const keep=R.frames;R.frames=[...past,...fc.filter(f=>f.t>(past.length?past[past.length-1].t:Date.now()/1000))];
+  for(const f of keep)if(f.layer&&!R.frames.includes(f)&&!R.frames.some(g=>g.layer===f.layer))R.map.removeLayer(f.layer);
+  const sl=$('#rslider');sl.max=Math.max(0,R.frames.length-1);
+  const nowIdx=Math.max(0,past.length-1);
+  if(!R.shown||!R.frames.includes(R.shown))R.idx=nowIdx;else R.idx=R.frames.indexOf(R.shown);
+  sl.value=R.idx;
+  $('#rstart').textContent=R.frames.length?hhmm(R.frames[0].t):'';$('#rend').textContent=R.frames.length?hhmm(R.frames[R.frames.length-1].t):'';
+  const nowPct=R.frames.length>1?nowIdx/(R.frames.length-1)*100:50;$('.rtl span:nth-child(2)').style.cssText=`position:relative;left:${nowPct-50}%`;
+  radarShow(R.idx);
+}
+async function radarForecast(){
+  const rows=11,cols=15,dLa=2.6,dLo=4.2,la0=+place.lat-dLa,lo0=+place.lon-dLo,sLa=2*dLa/(rows-1),sLo=2*dLo/(cols-1);
+  const la=[],lo=[];for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){la.push((la0+r*sLa).toFixed(2));lo.push((lo0+c*sLo).toFixed(2))}
+  const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=precipitation&forecast_hours=13&timeformat=unixtime`);
+  const arr=Array.isArray(j)?j:[j];const times=arr[0].hourly.time,now=Date.now()/1000,out=[];
+  const bounds=[[la0-sLa/2,lo0-sLo/2],[la0+2*dLa+sLa/2,lo0+2*dLo+sLo/2]];
+  times.forEach((t,ti)=>{if(t<=now)return;
+    const cv=document.createElement('canvas');cv.width=cols;cv.height=rows;const cx=cv.getContext('2d'),img=cx.createImageData(cols,rows);
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const v=arr[r*cols+c]?.hourly?.precipitation?.[ti],col=ok(v)?rainCol(v):null,o=((rows-1-r)*cols+c)*4;
+      if(col){img.data[o]=col[0];img.data[o+1]=col[1];img.data[o+2]=col[2];img.data[o+3]=col[3]*255}}
+    cx.putImageData(img,0,0);
+    const big=document.createElement('canvas');big.width=cols*24;big.height=rows*24;const bx=big.getContext('2d');bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';bx.drawImage(cv,0,0,big.width,big.height);
+    out.push({t,kind:'fc',url:big.toDataURL('image/png'),bounds});
+  });
+  return out;
+}
+function radarLayer(f){
+  if(f.layer)return f.layer;
+  f.layer=f.kind==='obs'?L.tileLayer(`${R.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:0,maxNativeZoom:7,maxZoom:10,zIndex:5}):L.imageOverlay(f.url,f.bounds,{opacity:0,zIndex:5,className:'fcov'});
+  f.layer.addTo(R.map);return f.layer;
+}
+function radarShow(i){
+  const f=R.frames[i];if(!f){$('#rtime').textContent='Radar unavailable right now';return}
+  R.idx=i;R.shown=f;
+  radarLayer(f).setOpacity(f.kind==='obs'?0.8:0.85);
+  for(const g of R.frames)if(g!==f&&g.layer)g.layer.setOpacity(0);
+  const nb=R.frames[i+1];if(nb)radarLayer(nb);
+  const mins=Math.round((f.t-Date.now()/1000)/60);
+  $('#rtime').textContent=`${hhmm(f.t)} · ${Math.abs(mins)<6?'now':mins<0?`${-mins} min ago`:mins<60?`in ${mins} min`:`in ${Math.round(mins/60)} h`}`;
+  const k=$('#rkind');k.className=f.kind;k.textContent=f.kind==='obs'?'Radar':'Forecast';
+}
+function radarPlay(on){
+  clearInterval(R.timer);R.timer=null;$('#rplay').textContent=on?'❚❚':'▶';$('#rplay').setAttribute('aria-label',on?'Pause':'Play');
+  if(on)R.timer=setInterval(()=>{const n=(R.idx+1)%R.frames.length;$('#rslider').value=n;radarShow(n)},700);
+}
+$('#rslider').addEventListener('input',e=>{radarPlay(false);radarShow(+e.target.value)});
+$('#rplay').addEventListener('click',()=>radarPlay(!R.timer));
 /* ---------- tabs ---------- */
 const TABS=['weather','sky','astro'];
 function showTab(){let t=location.hash.slice(1);if(!TABS.includes(t))t=store.get('tab','weather');if(!TABS.includes(t))t='weather';
-  document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather')drawChart()}
+  document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather'){drawChart();radarInit();R.map&&setTimeout(()=>R.map.invalidateSize(),50)}}
 /* switch tabs without the page jumping: keep the tab bar where it is */
 function keepPlace(){const bar=document.querySelector('.tabbar');if(getComputedStyle(bar).position==='fixed'){scrollTo(0,0);return}
   const top=document.querySelector('header').offsetHeight;if(scrollY>top)scrollTo(0,top)}
