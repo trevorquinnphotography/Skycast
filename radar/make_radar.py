@@ -131,6 +131,24 @@ def despeckle(dbz, threshold=12, min_neighbours=3):
     out[wet & (n < min_neighbours)] = np.nan
     return out
 
+def clutter_mask(out_dir, frames, shape):
+    """Spots that show very heavy echoes in at least half of the recent frames are fixed
+    clutter (masts, wind turbines), because real rain moves. Returns a boolean mask."""
+    stack = []
+    for f in frames[-24:]:
+        try:
+            a = np.array(Image.open(os.path.join(out_dir, f["url"])))
+            if a.shape[:2] == shape:
+                stack.append(a[..., 3] >= 230)  # very heavy / intense colours
+        except Exception:
+            pass
+    if len(stack) < 8:
+        return np.zeros(shape, bool)
+    m = np.mean(stack, axis=0) >= 0.5
+    p = np.pad(m, 1)
+    return np.any([p[1 + dy:p.shape[0] - 1 + dy, 1 + dx:p.shape[1] - 1 + dx]
+                   for dy in (-1, 0, 1) for dx in (-1, 0, 1)], axis=0)  # grow by 1 pixel
+
 def colour(dbz):
     img = np.zeros(dbz.shape + (4,), np.uint8)
     v = np.nan_to_num(dbz, nan=-99)
@@ -159,6 +177,8 @@ def main():
     now = int(time.time())
     lats, lons = grid()
     files = list_latest()
+    cmask = clutter_mask(OUT, [have[t] for t in sorted(have)], lats.shape)
+    print(f"clutter mask: {int(cmask.sum())} pixels")
     print(f"{len(files)} slots listed")
     made = 0
     for slot in sorted(files):
@@ -184,6 +204,7 @@ def main():
             continue
         merged = np.fmax.reduce(layers) if len(layers) > 1 else layers[0]
         merged = despeckle(merged)
+        merged[cmask] = np.nan
         stamp = datetime.fromtimestamp(slot, timezone.utc).strftime("%Y%m%d%H%M")
         colour(merged).save(os.path.join(OUT, "frames", f"{stamp}.png"))
         have[slot] = {"t": slot, "url": f"frames/{stamp}.png", "sites": sites, "v": VERSION}
