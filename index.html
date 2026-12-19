@@ -165,6 +165,16 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
   <p class="mute" style="margin-top:-6px">Only the hours of astronomical darkness, when the sun is more than 18° below the horizon. Each block is one hour: its colour is the chance of clear sky, from how many models forecast less than 25% total cloud. A small dot means the moon is up.</p>
   <div class="nights" id="nights"></div>
   <div id="nlist"></div>
+  <h3 style="margin:22px 0 8px;font-size:17px">Clear-sky map</h3>
+  <div id="amap" class="smap darkmap" role="img" aria-label="Cloud cover map for the hours of darkness"></div>
+  <div class="rctl" id="actl">
+    <button class="play" id="aplay" aria-label="Play">▶</button>
+    <div><span class="rtime" id="atime">Loading map…</span><span class="rkind" id="akind"></span></div>
+    <input type="range" id="aslider" min="0" max="0" value="0" aria-label="Hour of darkness">
+    <div class="rtl"><span id="astart"></span><span id="anow">Now</span><span id="aend"></span></div>
+  </div>
+  <div class="rleg" id="aleg"></div>
+  <p class="mute" style="font-size:13px;margin:8px 0 14px">Total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
   <div class="nkey"><span><b style="color:var(--ink)">Cloud:</b></span><span><i style="background:#0b1d3a"></i>Clear</span><span><i style="background:#3d5a80"></i>Mixed</span><span><i style="background:#98a6b3"></i>Cloudy</span><span><i style="background:#0b1d3a;box-shadow:inset 0 0 0 4px #0b1d3a,inset 0 0 0 7px #fff6c8"></i>Moon up</span></div>
   <div class="nkey"><span><b style="color:var(--ink)">Seeing:</b></span><span><i style="background:#1b7f5a"></i>Excellent</span><span><i style="background:#5fae6e"></i>Good</span><span><i style="background:#c9a24a"></i>Average</span><span><i style="background:#d9774a"></i>Poor</span><span><i style="background:#b23a48"></i>Bad</span></div>
   <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;min-height:28px">How seeing and transparency are worked out</summary>
@@ -219,31 +229,43 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 </section>
 
 <style>
-#map{height:360px;border-radius:14px;border:1px solid var(--line);background:#cfd8df;z-index:0}
+.smap{height:360px;border-radius:14px;border:1px solid var(--line);background:#cfd8df;z-index:0}
+.smap.darkmap .leaflet-tile-pane{filter:brightness(.55) saturate(.55)}
 .rctl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;margin-top:10px}
-#rplay{width:48px;padding:0;font-size:18px}
-#rslider{width:100%;height:44px;accent-color:var(--acc);margin:0}
-.rtl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);grid-column:2}
-#rtime{font-weight:800;font-size:17px}
-#rkind{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:8px;vertical-align:middle}
-#rkind.obs{background:#2b7bd622;color:#2b7bd6}#rkind.fc{background:#ff8a3d26;color:#c46a12}
+.rctl .play{width:48px;padding:0;font-size:18px}
+.rctl input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0;grid-column:1/-1}
+.rtl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);grid-column:1/-1}
+.rtime{font-weight:800;font-size:17px}
+.rkind{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:8px;vertical-align:middle}
+.rkind.obs{background:#2b7bd622;color:#2b7bd6}.rkind.fc{background:#ff8a3d26;color:#c46a12}.rkind.dark{background:#22406a33;color:var(--ink)}
 .rleg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--mute);margin-top:8px}
-.rleg i{display:inline-block;width:14px;height:10px;border-radius:2px;vertical-align:middle;margin-right:3px}
+.rleg i{display:inline-block;width:14px;height:10px;border-radius:2px;vertical-align:middle;margin-right:3px;border:1px solid #0001}
 .leaflet-container{font:inherit}
-@media(max-width:600px){#map{height:300px}}
+.seg{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:12px;margin-bottom:10px;max-width:360px}
+.seg button{flex:1;border:0;background:none;min-height:40px;border-radius:9px;font-weight:700;color:var(--mute)}
+.seg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #0002}
+.warr{color:#111;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+.warr svg{width:18px;height:18px;display:block}
+@media(max-width:600px){.smap{height:300px}}
 </style>
 <section class="wrap" data-tab="weather">
-  <h2>Rain radar</h2>
-  <div id="map" role="img" aria-label="Rain radar map"></div>
-  <div class="rctl">
-    <button id="rplay" aria-label="Play">▶</button>
-    <div><span id="rtime">Loading radar…</span><span id="rkind"></span></div>
-    <input type="range" id="rslider" min="0" max="0" value="0" aria-label="Radar time" style="grid-column:1/-1">
-    <div class="rtl" style="grid-column:1/-1"><span id="rstart"></span><span>Now</span><span id="rend"></span></div>
+  <h2>Weather map</h2>
+  <div class="seg" role="radiogroup" aria-label="Map layer">
+    <button role="radio" data-mode="rain" aria-checked="true">Rain</button>
+    <button role="radio" data-mode="cloud" aria-checked="false">Cloud</button>
+    <button role="radio" data-mode="wind" aria-checked="false">Wind</button>
   </div>
-  <div class="rleg"><span><i style="background:#9ecae1"></i>Light</span><span><i style="background:#4292c6"></i>Moderate</span><span><i style="background:#08519c"></i>Heavy</span><span><i style="background:#54278f"></i>Very heavy</span><span><i style="background:#c81e78"></i>Intense</span></div>
-  <p class="mute" style="font-size:13px;margin:8px 0 0"><span id="rcredit"></span>After now: rain forecast by the weather models for the next 12 hours, drawn on a coarser grid, so it shows where rain is expected rather than exact showers.</p>
+  <div id="map" class="smap" role="img" aria-label="Weather map"></div>
+  <div class="rctl" id="rctl">
+    <button class="play" id="rplay" aria-label="Play">▶</button>
+    <div><span class="rtime" id="rtime">Loading map…</span><span class="rkind" id="rkind"></span></div>
+    <input type="range" id="rslider" min="0" max="0" value="0" aria-label="Map time">
+    <div class="rtl"><span id="rstart"></span><span id="rnow">Now</span><span id="rend"></span></div>
+  </div>
+  <div class="rleg" id="rleg"></div>
+  <p class="mute" style="font-size:13px;margin:8px 0 0" id="rnote"></p>
 </section>
+
 
 <style>
 .days{display:grid;gap:8px}
@@ -469,7 +491,7 @@ async function load(){
   results=srcList.map(s=>({s,state:'loading'}));
   sun=null;renderAll();
   renderWarnings();if(!warns)fetchWarnings();
-  if(R.map)radarMove();
+  mapsMove();
   air=null;fetchAir(lat,lon).then(x=>{if(id!==loadId)return;air=x;renderAll()}).catch(()=>{});
   fetchSky(lat,lon).then(x=>{if(id!==loadId)return;tz=x.tz;sun=x;renderAll()}).catch(()=>{});
   srcList.forEach((s,i)=>{const t0=performance.now();
@@ -888,88 +910,127 @@ $('#alog').addEventListener('click',async e=>{const id=e.target.id,msg=$('#amsg'
     for(const k in alog)if(alog[k].rating!=null)delete alog[k];store.set('alog',alog);aclrArmed=false;renderAstro()}});
 $('#days').addEventListener('click',e=>{const b=e.target.closest('button.day');if(!b)return;openDay=openDay===b.dataset.day?null:b.dataset.day;renderDays();if(openDay)b.isConnected||document.querySelector(`button.day[data-day="${openDay}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'})});
 
-/* ---------- rain radar: RainViewer past frames + model forecast frames ---------- */
+/* ---------- maps: radar + model grids (rain, cloud, wind) ---------- */
 const ME_RADAR='https://raw.githubusercontent.com/trevorquinnphotography/Skycast/radar-data/';
-const R={map:null,frames:[],idx:0,timer:null,host:'',fcKey:'',shown:null};
+const GRID={rows:11,cols:15,dLa:2.6,dLo:4.2},G={k:'',p:null,d:null};
 const rainCol=mm=>mm<0.1?null:mm<0.5?[158,202,225,.55]:mm<1?[107,174,214,.65]:mm<2?[66,146,198,.72]:mm<4?[33,113,181,.78]:mm<8?[8,81,156,.82]:[84,39,143,.85];
-function radarInit(){
-  if(R.map||!window.L)return;
-  R.map=L.map('map',{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:4,maxZoom:10}).setView([place.lat,place.lon],7);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(R.map);
-  R.marker=L.circleMarker([place.lat,place.lon],{radius:6,color:'#fff',weight:2,fillColor:'#ff8a3d',fillOpacity:1}).addTo(R.map);
-  R.pk=place.lat+','+place.lon;radarLoad();setInterval(radarLoad,5*60e3);
+const cloudCol=c=>{if(!(c>=15))return null;const f=(c-15)/85,g=Math.round(250-f*85);return [g,g,Math.min(255,g+8),.28+.62*f]};
+const windCol=w=>w<10?[120,198,121,.35]:w<20?[173,221,142,.45]:w<30?[255,235,120,.5]:w<40?[253,174,97,.55]:w<55?[244,109,67,.6]:w<75?[215,48,39,.65]:[150,30,120,.7];
+const LEG={
+  rain:[['#9ecae1','Light'],['#4292c6','Moderate'],['#08519c','Heavy'],['#54278f','Very heavy'],['#c81e78','Intense']],
+  cloud:[['transparent','Clear'],['#f2f2f5','Thin'],['#c8c8ce','Cloudy'],['#a5a5ad','Overcast']],
+  wind:[['#78c679','Under 10'],['#addd8e','10–20'],['#ffeb78','20–30'],['#fdae61','30–40'],['#f46d43','40–55'],['#d73027','55–75'],['#961e78','75+']]
+};
+async function gridData(){
+  const k=`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${Math.floor(Date.now()/3600e3)}`;
+  if(G.k===k&&G.d)return G.d;
+  if(G.k!==k||!G.p){G.k=k;G.d=null;G.p=(async()=>{
+    const c=store.get('grid2',null);if(c&&c.k===k)return c;
+    const {rows,cols,dLa,dLo}=GRID,la0=+place.lat-dLa,lo0=+place.lon-dLo,sLa=2*dLa/(rows-1),sLo=2*dLo/(cols-1),la=[],lo=[];
+    for(let r=0;r<rows;r++)for(let c2=0;c2<cols;c2++){la.push((la0+r*sLa).toFixed(2));lo.push((lo0+c2*sLo).toFixed(2))}
+    const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=precipitation,cloud_cover,wind_speed_10m,wind_direction_10m&forecast_hours=36&timeformat=unixtime`);
+    const A=Array.isArray(j)?j:[j],rd=(x,m)=>(x||[]).map(v=>ok(v)?Math.round(v*m)/m:null);
+    const d={k,la0,lo0,sLa,sLo,t:A[0].hourly.time,p:A.map(x=>rd(x.hourly.precipitation,10)),cc:A.map(x=>rd(x.hourly.cloud_cover,1)),ws:A.map(x=>rd(x.hourly.wind_speed_10m,1)),wd:A.map(x=>rd(x.hourly.wind_direction_10m,1))};
+    store.set('grid2',d);return d})()}
+  try{G.d=await G.p;return G.d}catch(e){G.k='';G.p=null;throw e}
 }
-function radarMove(){if(!R.map)return;const pk=place.lat+','+place.lon;if(R.pk===pk)return;R.pk=pk;R.map.setView([place.lat,place.lon],R.map.getZoom());R.marker.setLatLng([place.lat,place.lon]);R.fcKey='';radarLoad()}
-async function radarLoad(){
-  let past=[];R.src='';
+const gBounds=d=>[[d.la0-d.sLa/2,d.lo0-d.sLo/2],[d.la0+(GRID.rows-1)*d.sLa+d.sLa/2,d.lo0+(GRID.cols-1)*d.sLo+d.sLo/2]];
+function gridImage(d,key,ti,col){
+  const {rows,cols}=GRID,cv=document.createElement('canvas');cv.width=cols;cv.height=rows;const cx=cv.getContext('2d'),img=cx.createImageData(cols,rows);
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const v=d[key][r*cols+c]?.[ti],k=ok(v)?col(v):null,o=((rows-1-r)*cols+c)*4;if(k){img.data[o]=k[0];img.data[o+1]=k[1];img.data[o+2]=k[2];img.data[o+3]=k[3]*255}}
+  cx.putImageData(img,0,0);const big=document.createElement('canvas');big.width=cols*24;big.height=rows*24;const bx=big.getContext('2d');bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';bx.drawImage(cv,0,0,big.width,big.height);
+  return big.toDataURL('image/png');
+}
+function gridFrame(d,key,ti,col,kind,arrows){
+  return {t:d.t[ti],kind,make(){const ov=L.imageOverlay(gridImage(d,key,ti,col),gBounds(d),{zIndex:5});
+    if(!arrows)return ov;const g=L.layerGroup([ov]);
+    for(let r=0;r<GRID.rows;r+=2)for(let c=0;c<GRID.cols;c+=2){const i=r*GRID.cols+c,wd=d.wd[i]?.[ti];if(!ok(wd))continue;
+      g.addLayer(L.marker([d.la0+r*d.sLa,d.lo0+c*d.sLo],{interactive:false,icon:L.divIcon({className:'warr',iconSize:[18,18],html:arrow(wd)})}))}
+    return g}};
+}
+class SkyMap{
+  constructor(p,el,opt){this.p=p;this.el=el;this.opt=opt;this.ld=0;this.frames=[];this.idx=0;this.timer=null;this.map=null;
+    $('#'+p+'slider').addEventListener('input',e=>{this.play(false);this.show(+e.target.value)});
+    $('#'+p+'play').addEventListener('click',()=>this.play(!this.timer));}
+  init(){if(this.map||!window.L)return;
+    this.map=L.map(this.el,{scrollWheelZoom:false,minZoom:4,maxZoom:10}).setView([place.lat,place.lon],7);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(this.map);
+    this.marker=L.circleMarker([place.lat,place.lon],{radius:6,color:'#fff',weight:2,fillColor:'#ff8a3d',fillOpacity:1}).addTo(this.map);
+    this.pk=place.lat+','+place.lon;this.load();setInterval(()=>this.load(),5*60e3)}
+  fit(){this.map&&setTimeout(()=>this.map.invalidateSize(),50)}
+  move(){if(!this.map)return;const pk=place.lat+','+place.lon;if(this.pk===pk)return;this.pk=pk;this.map.setView([place.lat,place.lon],this.map.getZoom());this.marker.setLatLng([place.lat,place.lon]);this.load()}
+  async load(){
+    const ld=++this.ld;let res;try{res=await this.opt.frames()}catch{res={frames:[],start:0}}if(ld!==this.ld)return;
+    const keepT=this.frames[this.idx]?.t,user=this.user;
+    for(const f of this.frames)if(f.layer)this.map.removeLayer(f.layer);
+    this.frames=res.frames;const n=this.frames.length,sl=$('#'+this.p+'slider');sl.max=Math.max(0,n-1);
+    let i=res.start;if(user&&keepT){const j=this.frames.findIndex(f=>f.t===keepT);if(j>=0)i=j}
+    sl.value=i;$('#'+this.p+'start').textContent=n?hhmm(this.frames[0].t):'';$('#'+this.p+'end').textContent=n?hhmm(this.frames[n-1].t):'';
+    const nowEl=$('#'+this.p+'now'),at=res.nowIdx??-1;nowEl.hidden=at<0||at>=n-1||at===0;nowEl.style.cssText=n>1&&at>=0?`position:relative;left:${at/(n-1)*100-50}%`:'';
+    if(at>=n-1&&n)$('#'+this.p+'end').textContent='Now';
+    this.opt.after?.(this);this.show(i)}
+  layer(f){if(!f.layer){f.layer=f.make();if(f.layer.setOpacity)f.layer.setOpacity(0);f.layer.addTo(this.map)}return f.layer}
+  show(i){
+    const f=this.frames[i];if(!f){$('#'+this.p+'time').textContent=this.opt.empty||'Map unavailable right now';$('#'+this.p+'kind').textContent='';return}
+    this.idx=i;const ly=this.layer(f);if(ly.setOpacity)ly.setOpacity(f.op||0.85);else ly.addTo(this.map);
+    for(const g of this.frames)if(g!==f&&g.layer){if(g.layer.setOpacity)g.layer.setOpacity(0);else this.map.removeLayer(g.layer)}
+    const nb=this.frames[i+1];if(nb&&!nb.layer&&nb.make)this.layer(nb),nb.layer.setOpacity||this.map.removeLayer(nb.layer);
+    $('#'+this.p+'time').textContent=this.opt.label(f);const k=$('#'+this.p+'kind');k.className='rkind '+f.kind;k.textContent=f.badge||'';
+  }
+  play(on){clearInterval(this.timer);this.timer=null;const b=$('#'+this.p+'play');b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'Pause':'Play');this.user=true;
+    if(on&&this.frames.length)this.timer=setInterval(()=>{const n=(this.idx+1)%this.frames.length;$('#'+this.p+'slider').value=n;this.show(n)},700)}
+}
+const relT=t=>{const m=Math.round((t-Date.now()/1000)/60);return Math.abs(m)<6?'now':m<0?`${-m} min ago`:m<60?`in ${m} min`:`in ${Math.round(m/60)} h`};
+const legend=k=>LEG[k].map(([c,n])=>`<span><i style="background:${c}"></i>${n}</span>`).join('');
+let mapMode=store.get('mapmode','rain');if(!LEG[mapMode])mapMode='rain';
+let radarSrc='';
+async function radarPast(){
   if(nearIreland(+place.lat,+place.lon)){try{
     const j=await getJSON(ME_RADAR+'index.json?m='+Math.floor(Date.now()/60e3)),fr=j.frames||[];
-    if(fr.length&&Date.now()/1000-fr[fr.length-1].t<45*60){past=fr.map(f=>({t:f.t,kind:'obs',url:ME_RADAR+f.url,bounds:j.bounds}));R.src='me'}
+    if(fr.length&&Date.now()/1000-fr[fr.length-1].t<45*60){radarSrc='me';return fr.map(f=>({t:f.t,kind:'obs',badge:'Radar',op:.9,make:()=>L.imageOverlay(ME_RADAR+f.url,j.bounds,{zIndex:5})}))}
   }catch{}}
-  if(!past.length){try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');R.host=j.host;past=(j.radar?.past||[]).map(f=>({t:f.time,kind:'obs',path:f.path}));R.src='rv'}catch{}}
-  radarCredit();
-  let fc=R.frames.filter(f=>f.kind==='fc');
-  const key=`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${Math.floor(Date.now()/3600e3)}`;
-  if(R.fcKey!==key){try{fc=await radarForecast();R.fcKey=key}catch{fc=[]}}
-  const keep=R.frames;R.frames=[...past,...fc.filter(f=>f.t>(past.length?past[past.length-1].t:Date.now()/1000))];
-  for(const f of keep)if(f.layer&&!R.frames.includes(f)&&!R.frames.some(g=>g.layer===f.layer))R.map.removeLayer(f.layer);
-  const sl=$('#rslider');sl.max=Math.max(0,R.frames.length-1);
-  const nowIdx=Math.max(0,past.length-1);
-  if(!R.shown||!R.frames.includes(R.shown))R.idx=nowIdx;else R.idx=R.frames.indexOf(R.shown);
-  sl.value=R.idx;
-  $('#rstart').textContent=R.frames.length?hhmm(R.frames[0].t):'';$('#rend').textContent=R.frames.length?hhmm(R.frames[R.frames.length-1].t):'';
-  const nowPct=R.frames.length>1?nowIdx/(R.frames.length-1)*100:50,nowEl=$('.rtl span:nth-child(2)'),atEnd=nowIdx>=R.frames.length-1;nowEl.hidden=atEnd;nowEl.style.cssText=`position:relative;left:${nowPct-50}%`;if(atEnd&&R.frames.length)$('#rend').textContent='Now';
-  radarShow(R.idx);
+  try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');radarSrc='rv';
+    return (j.radar?.past||[]).map(f=>({t:f.time,kind:'obs',badge:'Radar',op:.8,make:()=>L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{maxNativeZoom:7,maxZoom:10,zIndex:5})}))}catch{radarSrc='';return []}
 }
-async function radarForecast(){
-  const rows=11,cols=15,dLa=2.6,dLo=4.2,la0=+place.lat-dLa,lo0=+place.lon-dLo,sLa=2*dLa/(rows-1),sLo=2*dLo/(cols-1);
-  const la=[],lo=[];for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){la.push((la0+r*sLa).toFixed(2));lo.push((lo0+c*sLo).toFixed(2))}
-  const ck=`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${Math.floor(Date.now()/3600e3)}`;let cache=store.get('rgrid',null),times,vals;
-  if(cache&&cache.k===ck){times=cache.t;vals=cache.v}
-  else{const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=precipitation&forecast_hours=13&timeformat=unixtime`);
-    const a=Array.isArray(j)?j:[j];times=a[0].hourly.time;vals=a.map(x=>(x.hourly?.precipitation||[]).map(v=>ok(v)?Math.round(v*10)/10:null));store.set('rgrid',{k:ck,t:times,v:vals})}
-  const arr=vals.map(v=>({hourly:{precipitation:v}})),now=Date.now()/1000,out=[];
-  const bounds=[[la0-sLa/2,lo0-sLo/2],[la0+2*dLa+sLa/2,lo0+2*dLo+sLo/2]];
-  times.forEach((t,ti)=>{if(t<=now)return;
-    const cv=document.createElement('canvas');cv.width=cols;cv.height=rows;const cx=cv.getContext('2d'),img=cx.createImageData(cols,rows);
-    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const v=arr[r*cols+c]?.hourly?.precipitation?.[ti],col=ok(v)?rainCol(v):null,o=((rows-1-r)*cols+c)*4;
-      if(col){img.data[o]=col[0];img.data[o+1]=col[1];img.data[o+2]=col[2];img.data[o+3]=col[3]*255}}
-    cx.putImageData(img,0,0);
-    const big=document.createElement('canvas');big.width=cols*24;big.height=rows*24;const bx=big.getContext('2d');bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';bx.drawImage(cv,0,0,big.width,big.height);
-    out.push({t,kind:'fc',url:big.toDataURL('image/png'),bounds});
-  });
-  return out;
-}
-function radarCredit(){
-  const me=R.src==='me',el=$('#rcredit');
-  if(el)el.innerHTML=me?'Up to now: real radar from Met Éireann\'s Dublin and Shannon radars, every 5 minutes for the last 2 hours. Data <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0), processed by Skycast. ':'Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). ';
-  if(R.map){const a=R.map.attributionControl;a.removeAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');a.removeAttribution('<a href="https://www.met.ie/">Met Éireann</a>');a.addAttribution(me?'<a href="https://www.met.ie/">Met Éireann</a>':'<a href="https://www.rainviewer.com/">RainViewer</a>')}
-}
-function radarLayer(f){
-  if(f.layer)return f.layer;
-  f.layer=f.kind==='obs'&&f.url?L.imageOverlay(f.url,f.bounds,{opacity:0,zIndex:5,className:'meov'}):f.kind==='obs'?L.tileLayer(`${R.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:0,maxNativeZoom:7,maxZoom:10,zIndex:5}):L.imageOverlay(f.url,f.bounds,{opacity:0,zIndex:5,className:'fcov'});
-  f.layer.addTo(R.map);return f.layer;
-}
-function radarShow(i){
-  const f=R.frames[i];if(!f){$('#rtime').textContent='Radar unavailable right now';return}
-  R.idx=i;R.shown=f;
-  radarLayer(f).setOpacity(f.kind==='obs'?(f.url?0.9:0.8):0.85);
-  for(const g of R.frames)if(g!==f&&g.layer)g.layer.setOpacity(0);
-  const nb=R.frames[i+1];if(nb)radarLayer(nb);
-  const mins=Math.round((f.t-Date.now()/1000)/60);
-  $('#rtime').textContent=`${hhmm(f.t)} · ${Math.abs(mins)<6?'now':mins<0?`${-mins} min ago`:mins<60?`in ${mins} min`:`in ${Math.round(mins/60)} h`}`;
-  const k=$('#rkind');k.className=f.kind;k.textContent=f.kind==='obs'?'Radar':'Forecast';
-}
-function radarPlay(on){
-  clearInterval(R.timer);R.timer=null;$('#rplay').textContent=on?'❚❚':'▶';$('#rplay').setAttribute('aria-label',on?'Pause':'Play');
-  if(on)R.timer=setInterval(()=>{const n=(R.idx+1)%R.frames.length;$('#rslider').value=n;radarShow(n)},700);
-}
-$('#rslider').addEventListener('input',e=>{radarPlay(false);radarShow(+e.target.value)});
-$('#rplay').addEventListener('click',()=>radarPlay(!R.timer));
+const wmap=new SkyMap('r','map',{
+  async frames(){
+    const now=Date.now()/1000,cur=Math.floor(now/3600)*3600;let d=null;try{d=await gridData()}catch{}
+    if(mapMode==='rain'){const past=await radarPast(),last=past.length?past[past.length-1].t:now,fc=[];
+      if(d)d.t.forEach((t,ti)=>{if(t>last&&t<=now+12*3600)fc.push({...gridFrame(d,'p',ti,rainCol,'fc'),badge:'Forecast'})});
+      return {frames:[...past,...fc],start:Math.max(0,past.length-1),nowIdx:past.length?past.length-1:-1}}
+    if(!d)return {frames:[],start:0};
+    const fr=[];d.t.forEach((t,ti)=>{if(t>=cur&&t<=now+12*3600)fr.push({...gridFrame(d,mapMode==='cloud'?'cc':'ws',ti,mapMode==='cloud'?cloudCol:windCol,'fc',mapMode==='wind'),badge:'Forecast',op:mapMode==='cloud'?.95:.85})});
+    return {frames:fr,start:0,nowIdx:0}},
+  label:f=>{const n=Date.now()/1000;return `${hhmm(f.t)} · ${f.kind!=='obs'&&f.t<=n&&n<f.t+3600?'this hour':relT(f.t)}`},
+  after(){
+    $('#map').classList.toggle('darkmap',mapMode==='cloud');$('#rleg').innerHTML=legend(mapMode)+(mapMode==='wind'?`<span>${wu()==='mph'?'km/h':'km/h'}, arrows show where it's blowing</span>`:'');
+    const me=radarSrc==='me';
+    $('#rnote').innerHTML=mapMode==='rain'?(me?'Up to now: real radar from Met Éireann\'s Dublin and Shannon radars, every 5 minutes for the last 2 hours. Data <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0), processed by Skycast. ':radarSrc==='rv'?'Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). ':'')+'After now: rain forecast by the weather models for the next 12 hours, on a grid about 50 km apart, so it shows where rain is expected rather than exact showers.'
+      :mapMode==='cloud'?'Total cloud forecast by the weather models for the next 12 hours. Clear areas show the map through. Grid about 50 km apart.'
+      :'Average wind forecast by the weather models for the next 12 hours (colours in km/h). Gusts are stronger; see the hourly forecast for gusts at your location.';
+    const a=this.map.attributionControl;for(const x of ['<a href="https://www.rainviewer.com/">RainViewer</a>','<a href="https://www.met.ie/">Met Éireann</a>','<a href="https://open-meteo.com/">Open-Meteo</a>'])a.removeAttribution(x);
+    if(mapMode==='rain'&&me)a.addAttribution('<a href="https://www.met.ie/">Met Éireann</a>');if(mapMode==='rain'&&radarSrc==='rv')a.addAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');a.addAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>');
+  }
+});
+wmap.opt.after=wmap.opt.after.bind(wmap);
+const amap=new SkyMap('a','amap',{
+  empty:'No astronomical darkness in the next day',
+  async frames(){
+    const d=await gridData(),now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0};
+    const fr=[];d.t.forEach((t,ti)=>{if(t>=Math.floor(n.start/3600)*3600&&t<=n.end)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})});
+    const i=fr.findIndex(f=>f.t+3600>now);return {frames:fr,start:Math.max(0,i),nowIdx:n.start<=now&&i>=0?i:-1}},
+  label:f=>{const d=new Date((f.t+tz)*1000),k=dk(f.t),today=dk(Date.now()/1000);return `${hhmm(f.t)} · ${k===today?'tonight':new Date(Date.parse(k+'T12:00:00Z')).toLocaleDateString('en',{weekday:'short',timeZone:'UTC'})}`},
+  after(){$('#aleg').innerHTML=legend('cloud');this.map.attributionControl.addAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>')}
+});
+amap.opt.after=amap.opt.after.bind(amap);
+function mapsMove(){wmap.move();amap.move()}
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button[data-mode]');if(!b||b.dataset.mode===mapMode)return;mapMode=b.dataset.mode;store.set('mapmode',mapMode);
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));wmap.play(false);wmap.user=false;wmap.load()});
+document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x.dataset.mode===mapMode));
 /* ---------- tabs ---------- */
 const TABS=['weather','sky','astro'];
 function showTab(){let t=location.hash.slice(1);if(!TABS.includes(t))t=store.get('tab','weather');if(!TABS.includes(t))t='weather';
-  document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather'){drawChart();radarInit();R.map&&setTimeout(()=>R.map.invalidateSize(),50)}}
+  document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather'){drawChart();wmap.init();wmap.fit()}if(t==='astro'){amap.init();amap.fit()}}
 /* switch tabs without the page jumping: keep the tab bar where it is */
 function keepPlace(){const bar=document.querySelector('.tabbar');if(getComputedStyle(bar).position==='fixed'){scrollTo(0,0);return}
   const top=document.querySelector('header').offsetHeight;if(scrollY>top)scrollTo(0,top)}
