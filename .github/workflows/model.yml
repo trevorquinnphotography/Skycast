@@ -1,0 +1,61 @@
+name: ICON-EU forecast maps
+
+# Makes hourly cloud, rain and wind map images for Ireland and Britain from DWD's ICON-EU model
+# (open data, CC BY 4.0) after each new model run. Images live on the "model-data" branch.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["radar/make_model.py", ".github/workflows/model.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: model
+  cancel-in-progress: false
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: radar
+
+      - name: Get previous images
+        run: |
+          mkdir out
+          if git ls-remote --exit-code --heads origin model-data >/dev/null; then
+            git fetch --depth 1 origin model-data
+            git archive origin/model-data | tar -x -C out
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: radar/requirements.txt
+
+      - run: pip install -r radar/requirements.txt
+
+      - name: Make forecast images
+        run: python radar/make_model.py out
+
+      - name: Publish to model-data branch
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          [ -f model/index.json ] || { echo "nothing to publish"; exit 0; }
+          git init -q -b model-data
+          git config user.name "skycast-model"
+          git config user.email "skycast-model@users.noreply.github.com"
+          printf 'Forecast map images made from Deutscher Wetterdienst (DWD) ICON-EU open data (CC BY 4.0). Source: DWD. Rendered by Skycast.\n' > README.md
+          git add -A
+          git commit -q -m "ICON-EU $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" model-data
