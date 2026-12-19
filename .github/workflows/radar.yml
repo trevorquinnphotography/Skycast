@@ -4,7 +4,7 @@ name: Met Éireann radar
 # Images and index.json are kept on the "radar-data" branch (one commit, replaced each run).
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"  # GitHub often delays/skips frequent schedules, so each run also loops (below)
   workflow_dispatch:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   radar:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,16 +43,25 @@ jobs:
 
       - run: pip install -r radar/requirements.txt
 
-      - name: Make radar images
-        run: python radar/make_radar.py out
-
-      - name: Publish to radar-data branch
+      - name: Make and publish radar images (repeats every ~4.5 min for ~20 min)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          cd out
-          git init -q -b radar-data
-          git config user.name "skycast-radar"
-          git config user.email "skycast-radar@users.noreply.github.com"
-          printf 'Radar images made from Met Éireann open data (CC BY 4.0). Copyright Met Éireann. Source www.met.ie. Lowest-elevation reflectivity from the Dublin and Shannon radars, merged and recoloured by Skycast.\n' > README.md
-          git add -A
-          git commit -q -m "Radar $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar-data
+          publish() {
+            ( cd out
+              rm -rf .git
+              git init -q -b radar-data
+              git config user.name "skycast-radar"
+              git config user.email "skycast-radar@users.noreply.github.com"
+              printf 'Radar images made from Met Éireann open data (CC BY 4.0). Copyright Met Éireann. Source www.met.ie. Lowest-elevation reflectivity from the Dublin and Shannon radars, merged and recoloured by Skycast.\n' > README.md
+              git add -A
+              git commit -q -m "Radar $(date -u +%Y-%m-%dT%H:%MZ)"
+              git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" radar-data )
+          }
+          loops=5
+          if [ "${{ github.event_name }}" != "schedule" ]; then loops=1; fi
+          for i in $(seq 1 $loops); do
+            python radar/make_radar.py out && publish || echo "run $i failed, will retry"
+            if [ "$i" -lt "$loops" ]; then sleep 270; fi
+          done
