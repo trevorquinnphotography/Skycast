@@ -83,11 +83,15 @@ def setup_grid(run, lats, lons):
     keep = np.where((clat > SOUTH - 1) & (clat < NORTH + 1) & (clon > WEST - 2) & (clon < EAST + 2))[0]
     print(f"grid {info[0]}: {clat.size} cells, {keep.size} in area")
     k = math.cos(math.radians((SOUTH + NORTH) / 2))
-    tree = cKDTree(np.c_[clat[keep], clon[keep] * k])
-    d, i = tree.query(np.c_[lats.ravel(), lons.ravel() * k], k=4)
+    GRID_INFO.update(tree=cKDTree(np.c_[clat[keep], clon[keep] * k]), keep=keep, k=k, n=clat.size)
+    GRID_INFO.update(zip(("idx", "w", "shape"), weights(lats, lons)))
+
+
+def weights(lats, lons):
+    d, i = GRID_INFO["tree"].query(np.c_[lats.ravel(), lons.ravel() * GRID_INFO["k"]], k=4)
     w = 1 / np.maximum(d, 1e-6) ** 2
     w /= w.sum(1, keepdims=True)
-    GRID_INFO.update(idx=keep[i], w=w.astype(np.float32), shape=lats.shape, n=clat.size)
+    return GRID_INFO["keep"][i], w.astype(np.float32), lats.shape
 
 
 def read(var, run, step):
@@ -97,10 +101,24 @@ def read(var, run, step):
     return vals
 
 
-def sample(field, lats=None, lons=None):
+def sample(field, lats=None, lons=None, m=None):
     """Inverse-distance blend of the 4 nearest model cells at each output pixel."""
-    f = field[GRID_INFO["idx"]]
-    return np.nansum(f * GRID_INFO["w"], 1).reshape(GRID_INFO["shape"]).astype(np.float32)
+    idx, w, shape = m or (GRID_INFO["idx"], GRID_INFO["w"], GRID_INFO["shape"])
+    return np.nansum(field[idx] * w, 1).reshape(shape).astype(np.float32)
+
+
+# Numbers for the wind map when zoomed in: every 0.1 degrees, row 0 = north
+PSTEP = 0.1
+
+
+def pts_grid():
+    la = NORTH - PSTEP / 2 - np.arange(int(round((NORTH - SOUTH) / PSTEP))) * PSTEP
+    lo = WEST + PSTEP / 2 + np.arange(int(round((EAST - WEST) / PSTEP))) * PSTEP
+    return np.meshgrid(la, lo, indexing="ij")
+
+
+def ints(a):
+    return [int(x) for x in np.rint(np.nan_to_num(a, nan=0)).ravel()]
 
 
 def cloud_img(c):
@@ -164,7 +182,7 @@ def main():
         print("no complete ICON-EU run found")
         return
     run_id = run.strftime("%Y%m%d%H")
-    if old.get("run") == run_id and old.get("v") == 2:
+    if old.get("run") == run_id and old.get("v") == 3:
         print(f"run {run_id} already done")
         return
     print(f"processing ICON-EU run {run_id}")
@@ -175,6 +193,8 @@ def main():
     shutil.rmtree(tmpdir, ignore_errors=True)
     lats, lons = out_grid()
     setup_grid(run, lats, lons)
+    plat, plon = pts_grid()
+    pm = weights(plat, plon)
     frames, prev_prec = [], None
     for step in range(first, last + 1):
         t = run + timedelta(hours=step)
@@ -194,13 +214,24 @@ def main():
         save(cloud_img(cloud), f"{tmpdir}/cloud/{stamp}.png")
         save(banded(hourly, RAIN), f"{tmpdir}/rain/{stamp}.png")
         save(wind_img(u, v), f"{tmpdir}/wind/{stamp}.png")
+        # km/h: average wind, and the strongest gust in the hour (VMAX_10M) where available
+        pts = {"s": ints(np.hypot(sample(f["U_10M"], m=pm), sample(f["V_10M"], m=pm)) * 3.6)}
+        try:
+            if step > 0:
+                pts["g"] = ints(sample(read("VMAX_10M", run, step), m=pm) * 3.6)
+        except Exception as e:
+            print(f"  step {step}: no gusts ({e})")
+        os.makedirs(f"{tmpdir}/pts", exist_ok=True)
+        json.dump(pts, open(f"{tmpdir}/pts/{stamp}.json", "w"), separators=(",", ":"))
         frames.append({"t": int(t.timestamp()), "cloud": f"model/cloud/{stamp}.png",
-                       "rain": f"model/rain/{stamp}.png", "wind": f"model/wind/{stamp}.png"})
+                       "rain": f"model/rain/{stamp}.png", "wind": f"model/wind/{stamp}.png",
+                       "pts": f"model/pts/{stamp}.json"})
         print(f"  step {step} -> {stamp}: cloud {np.nanmean(cloud):.0f}%, max rain {np.nanmax(hourly):.1f} mm")
     if not frames:
         print("nothing made")
         return
-    index = {"v": 2, "run": run_id, "generated": int(time.time()), "bounds": [[SOUTH, WEST], [NORTH, EAST]],
+    index = {"v": 3, "run": run_id, "generated": int(time.time()), "bounds": [[SOUTH, WEST], [NORTH, EAST]],
+             "pts": {"n": NORTH, "w": WEST, "step": PSTEP, "rows": int(plat.shape[0]), "cols": int(plat.shape[1])},
              "frames": frames,
              "credit": "Forecast: Deutscher Wetterdienst (DWD) ICON-EU open data (CC BY 4.0), rendered by Skycast"}
     json.dump(index, open(os.path.join(tmpdir, "index.json"), "w"), separators=(",", ":"))

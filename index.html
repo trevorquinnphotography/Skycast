@@ -236,6 +236,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .rctl input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0;grid-column:1/-1}
 .rtl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);grid-column:1/-1}
 .rtime{font-weight:800;font-size:17px}
+.wnum{background:none;border:0}.wnum span{position:absolute;transform:translate(-50%,-50%);font:700 11px/1 system-ui,sans-serif;color:#1b1b1b;padding:3px 5px;border-radius:9px;border:1.5px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.35);white-space:nowrap}.wnum span.hi{color:#fff}
 .rkind{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:8px;vertical-align:middle}
 .rkind.obs{background:#2b7bd622;color:#2b7bd6}.rkind.fc{background:#ff8a3d26;color:#c46a12}.rkind.dark{background:#22406a33;color:var(--ink)}
 .rleg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--mute);margin-top:8px}
@@ -958,6 +959,7 @@ class SkyMap{
       sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:10,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'})};
     this.setBase(this.opt.base?.()||'map');
     this.marker=L.circleMarker([place.lat,place.lon],{radius:6,color:'#fff',weight:2,fillColor:'#ff8a3d',fillOpacity:1}).addTo(this.map);
+    if(this.opt.onShow){this.map.on('zoomend moveend',()=>this.opt.onShow.call(this,this.frames[this.idx]))}if(this.opt.onTap)this.map.on('click',e=>this.opt.onTap.call(this,e.latlng));
     this.pk=place.lat+','+place.lon;this.load();setInterval(()=>this.load(),5*60e3)}
   setBase(k){if(!this.bases||this.base===k)return;if(this.base)this.map.removeLayer(this.bases[this.base]);this.base=k;this.bases[k].addTo(this.map)}
   fit(){this.map&&setTimeout(()=>this.map.invalidateSize(),50)}
@@ -979,6 +981,7 @@ class SkyMap{
     for(const g of this.frames)if(g!==f&&g.layer){if(g.layer.setOpacity)g.layer.setOpacity(0);else this.map.removeLayer(g.layer)}
     const nb=this.frames[i+1];if(nb&&!nb.layer&&nb.make)this.layer(nb),nb.layer.setOpacity||this.map.removeLayer(nb.layer);
     $('#'+this.p+'time').textContent=this.opt.label(f);const k=$('#'+this.p+'kind');k.className='rkind '+f.kind;k.textContent=f.badge||'';
+    this.opt.onShow?.call(this,f);
   }
   play(on){clearInterval(this.timer);this.timer=null;const b=$('#'+this.p+'play');b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'Pause':'Play');this.user=true;
     if(on&&this.frames.length)this.timer=setInterval(()=>{const n=(this.idx+1)%this.frames.length;$('#'+this.p+'slider').value=n;this.show(n)},700)}
@@ -1018,12 +1021,17 @@ async function modelData(){
   if(ix.frames[ix.frames.length-1].t<Date.now()/1000+6*3600)return null;
   return ix;
 }
-const mFrame=(ix,f,key,kind,badge,op)=>({t:f.t,kind,badge,op,src:'model',make:()=>L.imageOverlay(MODEL+f[key],ix.bounds,{zIndex:5})});
-let wSrc='';
+const mFrame=(ix,f,key,kind,badge,op)=>({t:f.t,kind,badge,op,src:'model',pts:key==='wind'?f.pts:null,make:()=>L.imageOverlay(MODEL+f[key],ix.bounds,{zIndex:5})});
+/* Wind numbers: strongest gust (or average wind if no gust) on a 0.1° grid, one small file per hour */
+const PTS={};
+const ptsGet=u=>PTS[u]||(PTS[u]=getJSON(MODEL+u).catch(()=>{delete PTS[u];return null}));
+const NUM_ZOOM=8;
+function ptAt(P,d,lat,lon){const r=Math.floor((P.n-lat)/P.step),c=Math.floor((lon-P.w)/P.step);if(r<0||c<0||r>=P.rows||c>=P.cols)return null;const i=r*P.cols+c;return {s:d.s[i],g:d.g?d.g[i]:null}}
+let wSrc='',wIx=null;
 const wmap=new SkyMap('r','map',{
   base:()=>mapMode==='cloud'?'sat':'map',
   async frames(){
-    const now=Date.now()/1000,cur=Math.floor(now/3600)*3600,ix=await modelData();wSrc=ix?'model':'grid';
+    const now=Date.now()/1000,cur=Math.floor(now/3600)*3600,ix=await modelData();wSrc=ix?'model':'grid';wIx=ix;
     const fc=async(key,from,to,col,arrows,op)=>{
       if(ix)return ix.frames.filter(f=>f.t>=from&&f.t<=to).map(f=>mFrame(ix,f,key==='cc'?'cloud':key==='p'?'rain':'wind','fc','Forecast',op));
       let d=null;try{d=await gridData()}catch{}if(!d)return [];
@@ -1034,13 +1042,33 @@ const wmap=new SkyMap('r','map',{
       return {frames:[...past,...f],start:past.length-1,nowIdx:past.length-1}}
     const f=await fc('ws',cur,now+12*3600,windCol,true,.85);return {frames:f,start:0,nowIdx:0}},
   label:f=>{const n=Date.now()/1000;return `${hhmm(f.t)} · ${f.kind!=='obs'&&f.t<=n&&n<f.t+3600?'this hour':relT(f.t)}`},
+  async onShow(f){
+    if(!this.nums)this.nums=L.layerGroup().addTo(this.map);
+    const z=this.map.getZoom(),P=wIx?.pts;
+    if(mapMode!=='wind'||!f?.pts||!P||z<NUM_ZOOM){this.nums.clearLayers();this.numKey='';return}
+    const d=await ptsGet(f.pts);if(this.frames[this.idx]!==f||mapMode!=='wind')return;
+    const b=this.map.getBounds(),key=[f.pts,z,b.toBBoxString(),imperial].join('|');if(key===this.numKey)return;this.numKey=key;
+    this.nums.clearLayers();if(!d)return;
+    const c=this.map.getCenter(),p0=this.map.project(c,z),p1=this.map.project([c.lat+P.step,c.lng+P.step],z);
+    const sc=Math.max(1,Math.ceil(62/Math.abs(p1.x-p0.x))),sr=Math.max(1,Math.ceil(36/Math.abs(p1.y-p0.y)));
+    const r0=Math.max(0,Math.floor((P.n-b.getNorth())/P.step)),r1=Math.min(P.rows-1,Math.ceil((P.n-b.getSouth())/P.step));
+    const c0=Math.max(0,Math.floor((b.getWest()-P.w)/P.step)),c1=Math.min(P.cols-1,Math.ceil((b.getEast()-P.w)/P.step));
+    for(let r=Math.ceil(r0/sr)*sr;r<=r1;r+=sr)for(let cc=Math.ceil(c0/sc)*sc;cc<=c1;cc+=sc){
+      const i=r*P.cols+cc,v=d.g?d.g[i]:d.s[i];if(v==null)continue;const [R,G,B]=windCol(v);
+      this.nums.addLayer(L.marker([P.n-(r+.5)*P.step,P.w+(cc+.5)*P.step],{interactive:false,keyboard:false,
+        icon:L.divIcon({className:'wnum',iconSize:null,html:`<span class="${v>=40?'hi':''}" style="background:rgb(${R},${G},${B})">${W(v)}</span>`})}))}
+  },
+  async onTap(ll){
+    const f=this.frames[this.idx],P=wIx?.pts;if(mapMode!=='wind'||!f?.pts||!P)return;
+    const d=await ptsGet(f.pts),v=d&&ptAt(P,d,ll.lat,ll.lng);if(!v)return;
+    L.popup({closeButton:false,autoPanPadding:[50,20]}).setLatLng(ll).setContent(`<b>${hhmm(f.t)}</b><br>${v.g!=null?`Gusts up to <b>${W(v.g)} ${wu()}</b><br>`:''}Average wind ${W(v.s)} ${wu()}`).openOn(this.map)},
   after(){
     this.setBase(mapMode==='cloud'?'sat':'map');$('#rleg').innerHTML=legend(mapMode)+(mapMode==='wind'?`<span>km/h, arrows show where it's blowing</span>`:'');
     const me=radarSrc==='me',md=wSrc==='model';
     const fcTxt=md?'forecast by the ICON-EU model (<a href="https://www.dwd.de/">DWD</a>, about 7 km detail)':'forecast by the weather models, on a grid about 50 km apart';
     $('#rnote').innerHTML=mapMode==='rain'?(me?'Up to now: real radar from Met Éireann\'s Dublin and Shannon radars, every 5 minutes for the last 2 hours. Data <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0), processed by Skycast. ':radarSrc==='rv'?'Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). ':'')+`After now: rain ${fcTxt}, hour by hour for the next 12 hours.`
       :mapMode==='cloud'?`Up to now: hourly infrared satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>), with cloud shown in white, day and night. Very low cloud and fog can be faint in infrared. After now: total cloud ${fcTxt}, for the next 12 hours.`
-      :`Average wind ${fcTxt}, for the next 12 hours (colours in km/h). Gusts are stronger; see the hourly forecast for gusts at your location.`;
+      :`Average wind ${fcTxt}, for the next 12 hours (colours in km/h).`+(md&&wIx?.pts?` Zoom in to see numbers: the strongest gust forecast in each hour (${wu()}). Tap anywhere on the map for the gusts and average wind there.`:` Gusts are stronger; see the hourly forecast for gusts at your location.`);
     const a=this.map.attributionControl;for(const x of ['<a href="https://www.rainviewer.com/">RainViewer</a>','<a href="https://www.met.ie/">Met Éireann</a>','<a href="https://open-meteo.com/">Open-Meteo</a>','<a href="https://www.dwd.de/">DWD</a>'])a.removeAttribution(x);
     if(mapMode==='rain'&&me)a.addAttribution('<a href="https://www.met.ie/">Met Éireann</a>');if(mapMode==='rain'&&radarSrc==='rv')a.addAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');
     a.addAttribution(md?'<a href="https://www.dwd.de/">DWD</a>':'<a href="https://open-meteo.com/">Open-Meteo</a>');
