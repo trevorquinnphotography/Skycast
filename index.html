@@ -241,8 +241,8 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
     <input type="range" id="rslider" min="0" max="0" value="0" aria-label="Radar time" style="grid-column:1/-1">
     <div class="rtl" style="grid-column:1/-1"><span id="rstart"></span><span>Now</span><span id="rend"></span></div>
   </div>
-  <div class="rleg"><span><i style="background:#9ecae1"></i>Light</span><span><i style="background:#4292c6"></i>Moderate</span><span><i style="background:#08519c"></i>Heavy</span><span><i style="background:#54278f"></i>Very heavy</span></div>
-  <p class="mute" style="font-size:13px;margin:8px 0 0">Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). After now: rain forecast by the weather models for the next 12 hours, drawn on a coarser grid, so it shows where rain is expected rather than exact showers.</p>
+  <div class="rleg"><span><i style="background:#9ecae1"></i>Light</span><span><i style="background:#4292c6"></i>Moderate</span><span><i style="background:#08519c"></i>Heavy</span><span><i style="background:#54278f"></i>Very heavy</span><span><i style="background:#c81e78"></i>Intense</span></div>
+  <p class="mute" style="font-size:13px;margin:8px 0 0"><span id="rcredit"></span>After now: rain forecast by the weather models for the next 12 hours, drawn on a coarser grid, so it shows where rain is expected rather than exact showers.</p>
 </section>
 
 <style>
@@ -889,20 +889,25 @@ $('#alog').addEventListener('click',async e=>{const id=e.target.id,msg=$('#amsg'
 $('#days').addEventListener('click',e=>{const b=e.target.closest('button.day');if(!b)return;openDay=openDay===b.dataset.day?null:b.dataset.day;renderDays();if(openDay)b.isConnected||document.querySelector(`button.day[data-day="${openDay}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'})});
 
 /* ---------- rain radar: RainViewer past frames + model forecast frames ---------- */
+const ME_RADAR='https://raw.githubusercontent.com/trevorquinnphotography/Skycast/radar-data/';
 const R={map:null,frames:[],idx:0,timer:null,host:'',fcKey:'',shown:null};
 const rainCol=mm=>mm<0.1?null:mm<0.5?[158,202,225,.55]:mm<1?[107,174,214,.65]:mm<2?[66,146,198,.72]:mm<4?[33,113,181,.78]:mm<8?[8,81,156,.82]:[84,39,143,.85];
 function radarInit(){
   if(R.map||!window.L)return;
   R.map=L.map('map',{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:4,maxZoom:10}).setView([place.lat,place.lon],7);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:10,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(R.map);
-  R.map.attributionControl.addAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');
   R.marker=L.circleMarker([place.lat,place.lon],{radius:6,color:'#fff',weight:2,fillColor:'#ff8a3d',fillOpacity:1}).addTo(R.map);
   R.pk=place.lat+','+place.lon;radarLoad();setInterval(radarLoad,5*60e3);
 }
 function radarMove(){if(!R.map)return;const pk=place.lat+','+place.lon;if(R.pk===pk)return;R.pk=pk;R.map.setView([place.lat,place.lon],R.map.getZoom());R.marker.setLatLng([place.lat,place.lon]);R.fcKey='';radarLoad()}
 async function radarLoad(){
-  let past=[];
-  try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');R.host=j.host;past=(j.radar?.past||[]).map(f=>({t:f.time,kind:'obs',path:f.path}))}catch{}
+  let past=[];R.src='';
+  if(nearIreland(+place.lat,+place.lon)){try{
+    const j=await getJSON(ME_RADAR+'index.json?m='+Math.floor(Date.now()/60e3)),fr=j.frames||[];
+    if(fr.length&&Date.now()/1000-fr[fr.length-1].t<45*60){past=fr.map(f=>({t:f.t,kind:'obs',url:ME_RADAR+f.url,bounds:j.bounds}));R.src='me'}
+  }catch{}}
+  if(!past.length){try{const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json');R.host=j.host;past=(j.radar?.past||[]).map(f=>({t:f.time,kind:'obs',path:f.path}));R.src='rv'}catch{}}
+  radarCredit();
   let fc=R.frames.filter(f=>f.kind==='fc');
   const key=`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${Math.floor(Date.now()/3600e3)}`;
   if(R.fcKey!==key){try{fc=await radarForecast();R.fcKey=key}catch{fc=[]}}
@@ -935,15 +940,20 @@ async function radarForecast(){
   });
   return out;
 }
+function radarCredit(){
+  const me=R.src==='me',el=$('#rcredit');
+  if(el)el.innerHTML=me?'Up to now: real radar from Met Éireann\'s Dublin and Shannon radars, every 5 minutes for the last 2 hours. Data <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0), processed by Skycast. ':'Up to now: real radar from the last 2 hours (<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>). ';
+  if(R.map){const a=R.map.attributionControl;a.removeAttribution('<a href="https://www.rainviewer.com/">RainViewer</a>');a.removeAttribution('<a href="https://www.met.ie/">Met Éireann</a>');a.addAttribution(me?'<a href="https://www.met.ie/">Met Éireann</a>':'<a href="https://www.rainviewer.com/">RainViewer</a>')}
+}
 function radarLayer(f){
   if(f.layer)return f.layer;
-  f.layer=f.kind==='obs'?L.tileLayer(`${R.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:0,maxNativeZoom:7,maxZoom:10,zIndex:5}):L.imageOverlay(f.url,f.bounds,{opacity:0,zIndex:5,className:'fcov'});
+  f.layer=f.kind==='obs'&&f.url?L.imageOverlay(f.url,f.bounds,{opacity:0,zIndex:5,className:'meov'}):f.kind==='obs'?L.tileLayer(`${R.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:0,maxNativeZoom:7,maxZoom:10,zIndex:5}):L.imageOverlay(f.url,f.bounds,{opacity:0,zIndex:5,className:'fcov'});
   f.layer.addTo(R.map);return f.layer;
 }
 function radarShow(i){
   const f=R.frames[i];if(!f){$('#rtime').textContent='Radar unavailable right now';return}
   R.idx=i;R.shown=f;
-  radarLayer(f).setOpacity(f.kind==='obs'?0.8:0.85);
+  radarLayer(f).setOpacity(f.kind==='obs'?(f.url?0.9:0.8):0.85);
   for(const g of R.frames)if(g!==f&&g.layer)g.layer.setOpacity(0);
   const nb=R.frames[i+1];if(nb)radarLayer(nb);
   const mins=Math.round((f.t-Date.now()/1000)/60);
