@@ -24,6 +24,8 @@ from PIL import Image
 BASE = "https://opendata2.met.ie/radar/latest/"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 KEEP_SECONDS = 2 * 3600 + 600
+VERSION = 2  # bump to rebuild existing frames after a processing change
+NEAR_MASK_M = 12000  # ignore the first 12 km around each radar (ground clutter)
 # Area covered by the image (degrees) and its size in pixels (~1 km per pixel).
 SOUTH, NORTH, WEST, EAST = 50.9, 55.9, -11.3, -4.7
 WIDTH = 460
@@ -114,9 +116,19 @@ def project(dbz, el, rstart, rscale, slat, slon, lats, lons):
     nrays, nbins = dbz.shape
     b = np.floor((rng - rstart) / rscale).astype(np.int64)
     r = np.floor(az / 360.0 * nrays).astype(np.int64) % nrays
-    ok = (b >= 0) & (b < nbins)
+    ok = (b >= 0) & (b < nbins) & (ground > NEAR_MASK_M)  # skip clutter right around the radar
     out = np.full(lats.shape, np.nan, np.float32)
     out[ok] = dbz[r[ok], b[ok]]
+    return out
+
+def despeckle(dbz, threshold=12, min_neighbours=3):
+    """Remove isolated echoes: keep a pixel only if enough of its 8 neighbours also show rain."""
+    wet = np.nan_to_num(dbz, nan=-99) >= threshold
+    p = np.pad(wet, 1).astype(np.int8)
+    n = sum(p[1 + dy:p.shape[0] - 1 + dy, 1 + dx:p.shape[1] - 1 + dx]
+            for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+    out = dbz.copy()
+    out[wet & (n < min_neighbours)] = np.nan
     return out
 
 def colour(dbz):
@@ -154,7 +166,7 @@ def main():
             continue
         got = files[slot]
         prev = have.get(slot)
-        if prev and len(prev.get("sites", [])) >= len(got):
+        if prev and len(prev.get("sites", [])) >= len(got) and prev.get("v") == VERSION:
             continue  # already made with all the radars available
         layers, sites = [], []
         for name_key, fname in sorted(got.items()):
@@ -171,9 +183,10 @@ def main():
         if not layers:
             continue
         merged = np.fmax.reduce(layers) if len(layers) > 1 else layers[0]
+        merged = despeckle(merged)
         stamp = datetime.fromtimestamp(slot, timezone.utc).strftime("%Y%m%d%H%M")
         colour(merged).save(os.path.join(OUT, "frames", f"{stamp}.png"))
-        have[slot] = {"t": slot, "url": f"frames/{stamp}.png", "sites": sites}
+        have[slot] = {"t": slot, "url": f"frames/{stamp}.png", "sites": sites, "v": VERSION}
         made += 1
     keep = {t: f for t, f in have.items() if t >= now - KEEP_SECONDS}
     for fn in os.listdir(os.path.join(OUT, "frames")):
