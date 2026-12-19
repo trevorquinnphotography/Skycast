@@ -57,36 +57,50 @@ def latest_run():
 GRID_INFO = {}
 
 
-def read(var, run, step):
+def fetch_values(var, run, step):
     r = S.get(url(var, run, step), timeout=60)
     r.raise_for_status()
     tmp = f"/tmp/{var}_{step}.grib2"
     open(tmp, "wb").write(r.content)
     grbs = pygrib.open(tmp)
     g = grbs.message(1)
-    vals = np.ma.filled(g.values.astype(np.float32), np.nan)
-    if "lat" not in GRID_INFO:
-        lats, lons = g.latlons()
-        lons = np.where(lons > 180, lons - 360, lons)
-        GRID_INFO.update(lat=lats[:, 0].astype(np.float64), lon=lons[0, :].astype(np.float64))
-        print(f"grid {g.gridType} {vals.shape}, lat {GRID_INFO['lat'][0]:.3f}..{GRID_INFO['lat'][-1]:.3f}, "
-              f"lon {GRID_INFO['lon'][0]:.3f}..{GRID_INFO['lon'][-1]:.3f}, units {g.units}")
+    vals = np.ma.filled(np.asarray(g.values, dtype=np.float32), np.nan).ravel()
+    info = (g.gridType, getattr(g, "units", "?"))
     grbs.close()
     os.remove(tmp)
+    return vals, info
+
+
+def setup_grid(run, lats, lons):
+    """ICON-EU files use the model's triangular (unstructured) grid. Read every cell's centre
+    (CLAT/CLON) and, for each output pixel, find the 4 nearest cells and their weights."""
+    from scipy.spatial import cKDTree
+    clat, info = fetch_values("CLAT", run, 0)
+    clon, _ = fetch_values("CLON", run, 0)
+    if np.nanmax(np.abs(clat)) < 3.2:  # radians
+        clat, clon = np.degrees(clat), np.degrees(clon)
+    clon = np.where(clon > 180, clon - 360, clon)
+    keep = np.where((clat > SOUTH - 1) & (clat < NORTH + 1) & (clon > WEST - 2) & (clon < EAST + 2))[0]
+    print(f"grid {info[0]}: {clat.size} cells, {keep.size} in area")
+    k = math.cos(math.radians((SOUTH + NORTH) / 2))
+    tree = cKDTree(np.c_[clat[keep], clon[keep] * k])
+    d, i = tree.query(np.c_[lats.ravel(), lons.ravel() * k], k=4)
+    w = 1 / np.maximum(d, 1e-6) ** 2
+    w /= w.sum(1, keepdims=True)
+    GRID_INFO.update(idx=keep[i], w=w.astype(np.float32), shape=lats.shape, n=clat.size)
+
+
+def read(var, run, step):
+    vals, info = fetch_values(var, run, step)
+    if vals.size != GRID_INFO["n"]:
+        raise ValueError(f"{var}: {vals.size} values, grid has {GRID_INFO['n']}")
     return vals
 
 
-def sample(field, lats, lons):
-    """Bilinear sample of a regular lat/lon field at the output pixels."""
-    la, lo = GRID_INFO["lat"], GRID_INFO["lon"]
-    fi = (lats - la[0]) / (la[1] - la[0])
-    fj = (lons - lo[0]) / (lo[1] - lo[0])
-    i0 = np.clip(np.floor(fi).astype(int), 0, len(la) - 2)
-    j0 = np.clip(np.floor(fj).astype(int), 0, len(lo) - 2)
-    di, dj = np.clip(fi - i0, 0, 1), np.clip(fj - j0, 0, 1)
-    f = field
-    return ((1 - di) * (1 - dj) * f[i0, j0] + di * (1 - dj) * f[i0 + 1, j0]
-            + (1 - di) * dj * f[i0, j0 + 1] + di * dj * f[i0 + 1, j0 + 1])
+def sample(field, lats=None, lons=None):
+    """Inverse-distance blend of the 4 nearest model cells at each output pixel."""
+    f = field[GRID_INFO["idx"]]
+    return np.nansum(f * GRID_INFO["w"], 1).reshape(GRID_INFO["shape"]).astype(np.float32)
 
 
 def cloud_img(c):
@@ -158,7 +172,8 @@ def main():
     last = min(51, first + HOURS_AHEAD + 1)
     tmpdir = os.path.join(OUT, "model_new")
     shutil.rmtree(tmpdir, ignore_errors=True)
-    lats = lons = None
+    lats, lons = out_grid()
+    setup_grid(run, lats, lons)
     frames, prev_prec = [], None
     for step in range(first, last + 1):
         t = run + timedelta(hours=step)
@@ -169,8 +184,6 @@ def main():
             print(f"  step {step}: {e}")
             prev_prec = None
             continue
-        if lats is None:
-            lats, lons = out_grid()
         stamp = t.strftime("%Y%m%d%H")
         cloud = sample(f["CLCT"], lats, lons)
         prec = f["TOT_PREC"]
