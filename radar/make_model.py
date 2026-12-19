@@ -149,7 +149,8 @@ def wind_img(u, v):
 
 def save(im, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    im.save(path)
+    # 64-colour palette with transparency: same look, a fraction of the size for phones
+    im.quantize(colors=64, method=Image.Quantize.FASTOCTREE).save(path)
 
 
 def main():
@@ -163,7 +164,7 @@ def main():
         print("no complete ICON-EU run found")
         return
     run_id = run.strftime("%Y%m%d%H")
-    if old.get("run") == run_id and old.get("v") == 1:
+    if old.get("run") == run_id and old.get("v") == 2:
         print(f"run {run_id} already done")
         return
     print(f"processing ICON-EU run {run_id}")
@@ -199,7 +200,7 @@ def main():
     if not frames:
         print("nothing made")
         return
-    index = {"v": 1, "run": run_id, "generated": int(time.time()), "bounds": [[SOUTH, WEST], [NORTH, EAST]],
+    index = {"v": 2, "run": run_id, "generated": int(time.time()), "bounds": [[SOUTH, WEST], [NORTH, EAST]],
              "frames": frames,
              "credit": "Forecast: Deutscher Wetterdienst (DWD) ICON-EU open data (CC BY 4.0), rendered by Skycast"}
     json.dump(index, open(os.path.join(tmpdir, "index.json"), "w"), separators=(",", ":"))
