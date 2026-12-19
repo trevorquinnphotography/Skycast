@@ -174,7 +174,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
     <div class="rtl"><span id="astart"></span><span id="anow">Now</span><span id="aend"></span></div>
   </div>
   <div class="rleg" id="aleg"></div>
-  <p class="mute" id="anote" style="font-size:13px;margin:8px 0 14px">The first two frames are the latest satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>): infrared cloud in white, then a night view where low cloud and fog show pale blue (infrared alone can miss them). After that: total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
+  <p class="mute" id="anote" style="font-size:13px;margin:8px 0 14px">The first frame is the latest satellite image from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>), with cloud in white (very low cloud and fog can be faint). After that: total cloud forecast by the weather models for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear. It's on a grid about 50 km apart, so it shows broad clear areas, not small gaps.</p>
   <div class="nkey"><span><b style="color:var(--ink)">Cloud:</b></span><span><i style="background:#0b1d3a"></i>Clear</span><span><i style="background:#3d5a80"></i>Mixed</span><span><i style="background:#98a6b3"></i>Cloudy</span><span><i style="background:#0b1d3a;box-shadow:inset 0 0 0 4px #0b1d3a,inset 0 0 0 7px #fff6c8"></i>Moon up</span></div>
   <div class="nkey"><span><b style="color:var(--ink)">Seeing:</b></span><span><i style="background:#1b7f5a"></i>Excellent</span><span><i style="background:#5fae6e"></i>Good</span><span><i style="background:#c9a24a"></i>Average</span><span><i style="background:#d9774a"></i>Poor</span><span><i style="background:#b23a48"></i>Bad</span></div>
   <details class="card" style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;min-height:28px">How seeing and transparency are worked out</summary>
@@ -1053,13 +1053,13 @@ const amap=new SkyMap('a','amap',{
   zoom:6,
   async frames(){
     const now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0,empty:'No astronomical darkness in the next day'};
-    const sat=satFrames(1)[0],geo={...satFrames(1,'geo')[0],badge:'Night view'},fr=[sat,geo],from=Math.max(Math.floor(n.start/3600)*3600,sat.t+1801),ix=await modelData();aSrc=ix?'model':'grid';
+    const sat=satFrames(1)[0],fr=[sat],from=Math.max(Math.floor(n.start/3600)*3600,sat.t+1801),ix=await modelData();aSrc=ix?'model':'grid';
     if(ix)ix.frames.filter(f=>f.t>=from&&f.t<=n.end).forEach(f=>fr.push(mFrame(ix,f,'cloud','dark','Dark',.95)));
     else{let d=null;try{d=await gridData()}catch{}if(d)d.t.forEach((t,ti)=>{if(t>=from&&t<=n.end)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})})}
     return {frames:fr,start:0,nowIdx:0}},
   label:f=>{if(f.kind==='obs')return f.sat==='geo'?`${hhmm(f.t)} · low cloud and fog in blue`:`${hhmm(f.t)} · latest satellite`;const k=dk(f.t),today=dk(Date.now()/1000);return `${hhmm(f.t)} · ${k===today?'tonight':new Date(Date.parse(k+'T12:00:00Z')).toLocaleDateString('en',{weekday:'short',timeZone:'UTC'})}`},
   after(){$('#aleg').innerHTML=legend('cloud');const a=this.map.attributionControl;a.removeAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>');a.removeAttribution('<a href="https://www.dwd.de/">DWD</a>');a.addAttribution(aSrc==='model'?'<a href="https://www.dwd.de/">DWD</a>':'<a href="https://open-meteo.com/">Open-Meteo</a>');
-    $('#anote').innerHTML=`The first two frames are the latest satellite images from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>): infrared cloud in white, then a night view where low cloud and fog show pale blue (infrared alone can miss them). After that: total cloud ${aSrc==='model'?'forecast by the ICON-EU model (<a href="https://www.dwd.de/">DWD</a>, about 7 km detail)':'forecast by the weather models (grid about 50 km apart)'} for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear.`}
+    $('#anote').innerHTML=`The first frame is the latest satellite image from Meteosat (<a href="https://www.eumetsat.int/">EUMETSAT</a>), with cloud in white (very low cloud and fog can be faint). After that: total cloud ${aSrc==='model'?'forecast by the ICON-EU model (<a href="https://www.dwd.de/">DWD</a>, about 7 km detail)':'forecast by the weather models (grid about 50 km apart)'} for each hour of astronomical darkness tonight. Where the map shows through clearly, the sky is forecast clear.`}
 });
 amap.opt.after=amap.opt.after.bind(amap);
 function mapsMove(){wmap.move();amap.move()}
