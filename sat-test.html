@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Satellite cloud test</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>body{margin:0;font:13px system-ui;background:#111;color:#eee}.g{display:grid;grid-template-columns:1fr 1fr;gap:4px}.m{height:300px}h3{margin:4px}
+.a{mix-blend-mode:screen;filter:grayscale(1) contrast(1.6) brightness(1.05)}
+.b{mix-blend-mode:screen;filter:grayscale(1) invert(0) contrast(2.4) brightness(.85)}
+.c{mix-blend-mode:screen;filter:grayscale(1) contrast(1.3) brightness(1.2)}</style></head><body>
+<div class="g">
+<div><h3>A: IR over Esri imagery (contrast 1.6)</h3><div id="m1" class="m"></div></div>
+<div><h3>B: IR over Esri imagery (contrast 2.4)</h3><div id="m2" class="m"></div></div>
+<div><h3>C: IR over Esri imagery (soft)</h3><div id="m3" class="m"></div></div>
+<div><h3>D: GeoColour</h3><div id="m4" class="m"></div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const t=new Date(Math.floor((Date.now()/1000-35*60)/3600)*3600*1000).toISOString().replace('.000','');
+document.title='Satellite test '+t;
+const esri='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+function mk(id,layer,cls,base){const m=L.map(id,{attributionControl:false}).setView([53.35,-6.5],6);
+ L.tileLayer(base||esri,{maxZoom:10}).addTo(m);
+ L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms',{layers:layer,format:'image/jpeg',version:'1.3.0',time:t,className:cls,zIndex:4}).addTo(m);}
+mk('m1','mtg_fd:ir105_hrfi','a');mk('m2','mtg_fd:ir105_hrfi','b');mk('m3','mtg_fd:ir105_hrfi','c');mk('m4','mtg_fd:rgb_geocolour','');
+</script></body></html>
