@@ -700,7 +700,7 @@ function nights(){
     const a=SunCalc.getTimes(mid(d),lat,lon).night,b=SunCalc.getTimes(mid(d+1),lat,lon).nightEnd;
     const okD=x=>x&&typeof x.getTime==='function'&&!isNaN(x.getTime()),ok2=okD(a)&&okD(b)&&b.getTime()>a.getTime();
     const night={d,key:dk(mid(d).getTime()/1000),start:ok2?a.getTime()/1000:null,end:ok2?b.getTime()/1000:null};
-    if(night.end&&night.end<now-12*3600)continue;
+    if(night.end&&night.end<now-6*3600)continue;
     night.past=!!(night.end&&night.end<now);
     if(!ok2&&d<0)continue;
     out.push(night);
@@ -960,7 +960,7 @@ class SkyMap{
   fit(){this.map&&setTimeout(()=>this.map.invalidateSize(),50)}
   move(){if(!this.map)return;const pk=place.lat+','+place.lon;if(this.pk===pk)return;this.pk=pk;this.map.setView([place.lat,place.lon],this.map.getZoom());this.marker.setLatLng([place.lat,place.lon]);this.load()}
   async load(){
-    const ld=++this.ld;let res;try{res=await this.opt.frames()}catch{res={frames:[],start:0}}if(ld!==this.ld)return;
+    const ld=++this.ld;let res;try{res=await this.opt.frames()}catch{res={frames:[],start:0,empty:'Map unavailable right now, trying again shortly'}}if(ld!==this.ld)return;this.empty=res.empty;
     const keepT=this.frames[this.idx]?.t,user=this.user;
     for(const f of this.frames)if(f.layer)this.map.removeLayer(f.layer);
     this.frames=res.frames;const n=this.frames.length,sl=$('#'+this.p+'slider');sl.max=Math.max(0,n-1);
@@ -971,7 +971,7 @@ class SkyMap{
     this.opt.after?.(this);this.show(i)}
   layer(f){if(!f.layer){f.layer=f.make();if(f.layer.setOpacity)f.layer.setOpacity(0);f.layer.addTo(this.map)}return f.layer}
   show(i){
-    const f=this.frames[i];if(!f){$('#'+this.p+'time').textContent=this.opt.empty||'Map unavailable right now';$('#'+this.p+'kind').textContent='';return}
+    const f=this.frames[i];if(!f){$('#'+this.p+'time').textContent=this.empty||'Map unavailable right now';$('#'+this.p+'kind').textContent='';return}
     this.idx=i;const ly=this.layer(f);if(ly.setOpacity)ly.setOpacity(f.op||0.85);else ly.addTo(this.map);
     for(const g of this.frames)if(g!==f&&g.layer){if(g.layer.setOpacity)g.layer.setOpacity(0);else this.map.removeLayer(g.layer)}
     const nb=this.frames[i+1];if(nb&&!nb.layer&&nb.make)this.layer(nb),nb.layer.setOpacity||this.map.removeLayer(nb.layer);
@@ -1014,9 +1014,8 @@ const wmap=new SkyMap('r','map',{
 });
 wmap.opt.after=wmap.opt.after.bind(wmap);
 const amap=new SkyMap('a','amap',{
-  empty:'No astronomical darkness in the next day',
   async frames(){
-    const d=await gridData(),now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0};
+    const now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0,empty:'No astronomical darkness in the next day'};const d=await gridData();
     const fr=[];d.t.forEach((t,ti)=>{if(t>=Math.floor(n.start/3600)*3600&&t<=n.end)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})});
     const i=fr.findIndex(f=>f.t+3600>now);return {frames:fr,start:Math.max(0,i),nowIdx:n.start<=now&&i>=0?i:-1}},
   label:f=>{const d=new Date((f.t+tz)*1000),k=dk(f.t),today=dk(Date.now()/1000);return `${hhmm(f.t)} · ${k===today?'tonight':new Date(Date.parse(k+'T12:00:00Z')).toLocaleDateString('en',{weekday:'short',timeZone:'UTC'})}`},
