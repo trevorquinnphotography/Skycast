@@ -1033,8 +1033,8 @@ wmap.opt.after=wmap.opt.after.bind(wmap);
 const amap=new SkyMap('a','amap',{
   base:()=>'sat',
   async frames(){
-    const now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0,empty:'No astronomical darkness in the next day'};const d=await gridData();
-    const sat=satFrames(1)[0],geo={...satFrames(1,'geo')[0],badge:'Night view'},fr=[sat,geo];d.t.forEach((t,ti)=>{if(t>=Math.floor(n.start/3600)*3600&&t<=n.end&&t>sat.t+1800)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})});
+    const now=Date.now()/1000,n=nights().find(x=>x.start&&x.end>now&&!x.past);if(!n)return {frames:[],start:0,empty:'No astronomical darkness in the next day'};let d=null;try{d=await gridData()}catch{}
+    const sat=satFrames(1)[0],geo={...satFrames(1,'geo')[0],badge:'Night view'},fr=[sat,geo];if(d)d.t.forEach((t,ti)=>{if(t>=Math.floor(n.start/3600)*3600&&t<=n.end&&t>sat.t+1800)fr.push({...gridFrame(d,'cc',ti,cloudCol,'dark'),badge:'Dark',op:.95})});
     return {frames:fr,start:0,nowIdx:0}},
   label:f=>{if(f.kind==='obs')return f.sat==='geo'?`${hhmm(f.t)} · low cloud and fog in blue`:`${hhmm(f.t)} · latest satellite`;const k=dk(f.t),today=dk(Date.now()/1000);return `${hhmm(f.t)} · ${k===today?'tonight':new Date(Date.parse(k+'T12:00:00Z')).toLocaleDateString('en',{weekday:'short',timeZone:'UTC'})}`},
   after(){$('#aleg').innerHTML=legend('cloud');this.map.attributionControl.addAttribution('<a href="https://open-meteo.com/">Open-Meteo</a>')}
