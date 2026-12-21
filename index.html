@@ -237,6 +237,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .rtl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);grid-column:1/-1}
 .rtime{font-weight:800;font-size:17px}
 .wnum{background:none;border:0}.wnum span{position:absolute;transform:translate(-50%,-50%);font:700 11px/1 system-ui,sans-serif;color:#1b1b1b;padding:3px 5px;border-radius:9px;border:1.5px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.35);white-space:nowrap}.wnum span.hi{color:#fff}
+.flab{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin-bottom:2px}
 .rkind{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:8px;vertical-align:middle}
 .rkind.obs{background:#2b7bd622;color:#2b7bd6}.rkind.fc{background:#ff8a3d26;color:#c46a12}.rkind.dark{background:#22406a33;color:var(--ink)}
 .rleg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--mute);margin-top:8px}
@@ -674,6 +675,7 @@ const SEE=[[1.3,'Excellent','#1b7f5a'],[1.8,'Good','#5fae6e'],[2.4,'Average','#c
 const seeCls=a=>SEE.find(x=>Math.round(a*10)/10<=x[0]);
 const TR=[[80,'Excellent'],[60,'Good'],[40,'Average'],[20,'Poor'],[-1,'Bad']];
 const trCls=s=>TR.find(x=>s>=x[0])[1];
+const trCol=s=>SEE.find(x=>x[1]===trCls(s))[2];
 const T7S=['','under 0.5″','0.5–0.75″','0.75–1″','1–1.25″','1.25–1.5″','1.5–2″','2–2.5″','over 2.5″'];
 const T7T=['','Excellent','Excellent','Good','Good','Average','Average','Poor','Bad'];
 function airAt(u){
@@ -812,8 +814,8 @@ function renderAstro(){
         <div><b>${dewTxt}</b><span class="mute">dew risk</span></div>
         <div><b>${T(x.t)}° low</b><span class="mute">wind ${W(x.w)} ${wu()}</span></div>
         <div><b>${ok(x.cc)?Math.round(x.cc)+'%':'–'}</b><span class="mute">typical cloud across ${x.models} models${x.rain?', showers possible':''}</span></div>
-        <div><b style="color:${ok(x.see)?seeCls(x.see)[2]:'inherit'}">${ok(x.see)?seeCls(x.see)[1]+' ~'+x.see.toFixed(1)+'″':'–'}</b><span class="mute">seeing${ok(x.jet)?`, jet stream ${W(x.jet)} ${wu()}`:''}${x.t7s?`. 7Timer: ${T7T[x.t7s]} (${T7S[x.t7s]})`:''}</span></div>
-        <div><b>${ok(x.tr)?trCls(x.tr):'–'}</b><span class="mute">transparency${ok(x.tcwv)?`, water vapour ${Math.round(x.tcwv)} kg/m²`:''}${ok(x.aod)?`, haze ${x.aod.toFixed(2)} AOD`:''}${x.t7t?`. 7Timer: ${T7T[x.t7t]}`:''}</span></div>
+        <div><b><span class="flab">Seeing</span> <span style="color:${ok(x.see)?seeCls(x.see)[2]:'inherit'}">${ok(x.see)?seeCls(x.see)[1]+' ~'+x.see.toFixed(1)+'″':'–'}</span></b><span class="mute">steadiness of the air${ok(x.jet)?`, jet stream ${W(x.jet)} ${wu()}`:''}${x.t7s?`. 7Timer: ${T7T[x.t7s]} (${T7S[x.t7s]})`:''}</span></div>
+        <div><b><span class="flab">Transparency</span> <span style="color:${ok(x.tr)?trCol(x.tr):'inherit'}">${ok(x.tr)?trCls(x.tr):'–'}</span></b><span class="mute">clearness of the air${ok(x.tcwv)?`, water vapour ${Math.round(x.tcwv)} kg/m²`:''}${ok(x.aod)?`, haze ${x.aod.toFixed(2)} AOD`:''}${x.t7t?`. 7Timer: ${T7T[x.t7t]}`:''}</span></div>
       </div>${ok(x.see)||ok(x.tr)?`<p class="mute" style="font-size:13px;margin:8px 0 0">Seeing and transparency are for the clearest hours of the night.</p>`:''}${n.start<=now?seeRateRow(n):''}</div>`};
   $('#nights').innerHTML=ns.slice(0,2).map(big).join('');
   renderAlog();
