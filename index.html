@@ -48,7 +48,7 @@ header{background:var(--sky);color:#fff;padding:14px 0 0}
  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 }
 body[data-tab] [data-tab]{display:none}
-body[data-tab=weather] [data-tab=weather],body[data-tab=sky] [data-tab=sky],body[data-tab=astro] [data-tab=astro]{display:block}
+body[data-tab=weather] [data-tab=weather],body[data-tab=sky] [data-tab=sky],body[data-tab=astro] [data-tab=astro],body[data-tab=moon] [data-tab=moon]{display:block}
 .pl{font-size:15px;opacity:.85;margin-top:8px}
 .top{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .brand{font-weight:800;font-size:20px;margin-right:auto}
@@ -84,6 +84,7 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
   <a href="#weather" role="tab" id="t-weather" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 2.5v1M2.5 8h1M4.2 4.2l.7.7M11.8 4.2l-.7.7"/><path d="M7 19h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 19z"/></svg><span>Weather</span></a>
   <a href="#sky" role="tab" id="t-sky" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17a5 5 0 0 1 10 0M3 17h18M5 21h14M12 3v4M4.9 9.9l1.4 1.4M19.1 9.9l-1.4 1.4M9.5 5.5L12 3l2.5 2.5"/></svg><span>Sunrise &amp; sunset</span></a>
   <a href="#astro" role="tab" id="t-astro" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M17 3l.6 1.4L19 5l-1.4.6L17 7l-.6-1.4L15 5l1.4-.6z"/></svg><span>Astro</span></a>
+  <a href="#moon" role="tab" id="t-moon" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="9.5" cy="9.5" r="1.6"/><circle cx="14.5" cy="14" r="2.2"/><circle cx="14.8" cy="8.4" r=".9"/></svg><span>Moon</span></a>
 </nav></div>
 <div class="hero" data-tab="weather">
   <div class="wrap">
@@ -249,6 +250,40 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .warr{color:#111;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
 .warr svg{width:18px;height:18px;display:block}
 @media(max-width:600px){.smap{height:300px}}
+/* moon tab */
+.mnow{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center}
+.mnow .mico{width:76px;height:76px}
+.mnow h3{margin:0;font-size:20px}
+.mfacts{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:8px}
+.mfacts b{display:block;font-size:16px}
+.mtable{padding:4px 0}
+.mrow{display:grid;grid-template-columns:5.2em 2.6em minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;background:none;border-radius:0;border-left:0;border-right:0;border-top:0;min-height:0}
+.mrow:last-child{border-bottom:0}
+.mrow.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.mrow.full .md{color:var(--acc)}
+.mrow .md{font-weight:700;line-height:1.2}.mrow .md small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.mrow .mi{display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mute)}.mrow .mi svg{width:24px;height:24px}
+.mrow .mt{line-height:1.25}.mrow .mt b{font-size:15px}.mrow .mt small{display:block;color:var(--mute);font-size:12px}
+.mhead{display:grid;grid-template-columns:5.2em 2.6em minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px 14px 4px;font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.mseg{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:12px;margin-bottom:10px;max-width:420px}
+.mseg button{flex:1;border:0;background:none;min-height:40px;border-radius:9px;font-weight:700;color:var(--mute);font-size:14px}
+.mseg button[aria-checked=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #0002}
+.mctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0}
+.mctl label{display:flex;align-items:center;gap:6px;font-size:14px}
+.mctl input{width:5.5em;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--card)}
+.mctl .ghost{border-color:transparent;background:none;color:var(--mute)}
+.mleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:10px}
+.mleg i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+.mpin{background:none;border:0}
+.mpin span{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px #0008}
+.mpin.subj span{background:#7c4dff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);top:-26px}
+.mpin.spot span{background:var(--acc)}
+.mups{display:grid;gap:8px}
+.mup{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 14px}
+.mup b{font-size:15px}.mup .mx{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.mup .mq{font-size:13px;font-weight:700;align-self:start;white-space:nowrap}
+.mup.best{border-color:var(--acc)}
+
 </style>
 <section class="wrap" data-tab="weather">
   <h2>Weather map</h2>
@@ -322,6 +357,27 @@ footer{padding:24px 0 40px;font-size:13px;color:var(--mute)}
   <h2>Sources</h2>
   <p class="mute" style="margin-top:-6px">Untick a source to leave it out of every consensus figure. "Now" shows how far each source is from the median.</p>
   <div class="srcs" id="srcs"></div>
+</section>
+<section class="wrap" data-tab="moon">
+  <h2>Moon</h2>
+  <div class="card mnow" id="mnow"></div>
+  <h2>Moonrise and moonset</h2>
+  <p class="mute" style="margin-top:-6px">For the next 14 days at your location. Direction is the compass bearing where the moon comes up or goes down. Times are for a flat horizon, so hills will make it appear a little later and set a little earlier. Tap a day to draw it on the planner map below.</p>
+  <div class="card mtable" id="mdays"></div>
+  <h2>Moon planner</h2>
+  <p class="mute" style="margin-top:-6px">Put a pin on a foreground subject (a lighthouse, castle, church or tree) and the app finds when the moon will rise or set right behind it, seen from your shooting spot. Your spot starts at your app location: drag either pin, or use the switch to choose what a tap places.</p>
+  <div class="mseg" role="radiogroup" aria-label="What a tap on the map places">
+    <button role="radio" data-pin="subj" aria-checked="true">Tap places subject</button>
+    <button role="radio" data-pin="spot" aria-checked="false">Tap places your spot</button>
+  </div>
+  <div id="mmap" class="smap" role="img" aria-label="Moon planner map"></div>
+  <div class="mctl">
+    <button id="mgps">Use my location as spot</button>
+    <label>Subject height <input id="mhgt" type="number" inputmode="decimal" min="0" max="3000" step="1" value="0"> m above you</label>
+    <button id="mclr" class="ghost">Remove subject</button>
+  </div>
+  <div class="mleg"><span><i style="border-color:#ff8a3d"></i>Moonrise direction</span><span><i style="border-color:#4fc3f7"></i>Moonset direction</span><span><i style="border-color:#7c4dff;border-top-style:dashed"></i>Line to subject</span></div>
+  <div id="mplan"></div>
 </section>
 <footer class="wrap">Forecast data from <a href="https://open-meteo.com/">Open-Meteo</a> and <a href="https://www.dwd.de/">DWD</a> ICON-EU open data (models from ECMWF, UK Met Office, DMI, DWD, Météo-France and NOAA; Environment Canada and JMA are added outside Europe) and <a href="https://api.met.no/">MET Norway</a>. Irish forecasts and warnings include data from <a href="https://www.met.ie/">Met Éireann</a> (CC BY 4.0). Sun and moon times by <a href="https://github.com/mourner/suncalc">SunCalc</a>. Consensus is the median of the sources you keep switched on.</footer>
 
@@ -901,7 +957,7 @@ function renderSources(hs,i){
 function renderAll(){
   $('#units').textContent=imperial?'°F':'°C';
   const hs=hourly(),i=renderNow(hs);
-  renderSky();renderAstro();renderStrip(hs,i);renderDays();drawChart();renderSources(hs,i);
+  renderSky();renderAstro();renderMoon();renderStrip(hs,i);renderDays();drawChart();renderSources(hs,i);
 }
 
 $('#nights').addEventListener('click',e=>{const b=e.target.closest('button[data-arate]');if(b)rateSeeing(b.dataset.arate,+b.dataset.v)});
@@ -1096,10 +1152,119 @@ function mapsMove(){wmap.move();amap.move()}
 document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button[data-mode]');if(!b||b.dataset.mode===mapMode)return;mapMode=b.dataset.mode;store.set('mapmode',mapMode);
   document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));wmap.play(false);wmap.user=false;wmap.load()});
 document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x.dataset.mode===mapMode));
+/* ---------- moon ---------- */
+const R2D=180/Math.PI,D2R=Math.PI/180,MH0=0.133;
+const mPos=(u,lat,lon)=>{const p=SunCalc.getMoonPosition(new Date(u*1000),lat,lon);return {alt:p.altitude*R2D,az:(p.azimuth*R2D+540)%360}};
+const sunAlt=(u,lat,lon)=>SunCalc.getPosition(new Date(u*1000),lat,lon).altitude*R2D;
+const mIll=u=>SunCalc.getMoonIllumination(new Date(u*1000));
+const compass16=b=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(b/22.5)%16];
+const phaseName=p=>p<.03||p>.97?'New moon':p<.22?'Waxing crescent':p<.28?'First quarter':p<.47?'Waxing gibbous':p<.53?'Full moon':p<.72?'Waning gibbous':p<.78?'Last quarter':'Waning crescent';
+const dayStart=u=>Math.floor((u+tz)/86400)*86400-tz;
+const fDate=(u,o={weekday:'short',day:'numeric',month:'short'})=>new Date((u+tz)*1000).toLocaleDateString('en-GB',{...o,timeZone:'UTC'});
+/* moon picture: lit part for phase p (0 new, .5 full) */
+function moonSvg(p,cls='mico'){const r=10,k=Math.cos(2*Math.PI*p),rx=Math.abs(k)*r,wax=p<.5,cres=k>0;
+  const lit=`M0,-${r} A${r},${r} 0 0 1 0,${r} A${rx.toFixed(2)},${r} 0 0 ${cres?0:1} 0,-${r}Z`;
+  return `<svg class="${cls}" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="${r}" fill="#2a3440" stroke="#5b6b78" stroke-width=".6"/>${p>.03&&p<.97||Math.abs(p-.5)<.03?`<path d="${lit}" fill="#f3ecd2" transform="scale(${wax?1:-1},1)"/>`:''}</svg>`}
+/* rise and set: where altitude crosses the moon's horizon (refraction and size included, as SunCalc does) */
+function moonEvents(lat,lon,u0,u1){const ev=[],f=u=>mPos(u,lat,lon).alt-MH0;let pu=u0,pa=f(u0);
+  for(let u=u0+600;u<=u1+600;u+=600){const a=f(u);
+    if((pa<0)!==(a<0)){let lo=pu,hi=u,la=pa;for(let k=0;k<10;k++){const m=(lo+hi)/2,am=f(m);if((la<0)===(am<0)){lo=m;la=am}else hi=m}
+      const t=Math.round((lo+hi)/2);if(t>=u0&&t<u1)ev.push({t,type:a>pa?'rise':'set',az:mPos(t,lat,lon).az})}
+    pu=u;pa=a}
+  return ev}
+function nextPhases(u0){const out=[];let pu=u0,pp=mIll(u0).phase;
+  for(let u=u0+3600;u<u0+40*86400&&out.length<4;u+=3600){const p=mIll(u).phase;
+    for(const [q,n] of [[.5,'Full moon'],[0,'New moon'],[.25,'First quarter'],[.75,'Last quarter']]){
+      const hit=q===0?p<pp:(pp<q&&p>=q);if(hit&&!out.some(o=>o.n===n)){let lo=pu,hi=u;for(let k=0;k<12;k++){const m=(lo+hi)/2,pm=mIll(m).phase;
+        const before=q===0?pm>.5:pm<q;before?lo=m:hi=m}out.push({n,t:Math.round((lo+hi)/2)})}}
+    pu=u;pp=p}
+  return out.sort((a,b)=>a.t-b.t)}
+const gcDest=(lat,lon,brg,km)=>{const d=km/6371,b=brg*D2R,a1=lat*D2R,o1=lon*D2R,a2=Math.asin(Math.sin(a1)*Math.cos(d)+Math.cos(a1)*Math.sin(d)*Math.cos(b));
+  return [a2*R2D,(o1+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(a1),Math.cos(d)-Math.sin(a1)*Math.sin(a2)))*R2D]};
+const gcBear=(a,b)=>{const p1=a.lat*D2R,p2=b.lat*D2R,dl=(b.lon-a.lon)*D2R;return (Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))*R2D+360)%360};
+const gcDist=(a,b)=>{const p1=a.lat*D2R,p2=b.lat*D2R,h=Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin((b.lon-a.lon)*D2R/2)**2;return 2*6371000*Math.asin(Math.sqrt(h))};
+const fDist=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?1:0)+' km';
+const skyAt=a=>a>0?'daylight':a>-6?'twilight':a>-12?'late twilight':'dark';
+
+let mSel=null,mPin='subj',mmap=null,mL={},mUps={key:'',list:[]};
+let mspot=store.get('mspot',null),msubj=store.get('msubj',null),mhgt=store.get('mhgt',0);
+const spotNow=()=>mspot||{lat:+place.lat,lon:+place.lon};
+function renderMoon(){
+  const lat=+place.lat,lon=+place.lon,now=Math.floor(Date.now()/1000),d0=dayStart(now);
+  const ev=moonEvents(lat,lon,d0-86400,d0+15*86400),il=mIll(now),pos=mPos(now,lat,lon),ph=nextPhases(now);
+  const nr=ev.find(e=>e.type==='rise'&&e.t>now),ns=ev.find(e=>e.type==='set'&&e.t>now);
+  const evTxt=e=>e?`${hhmm(e.t)} ${dayStart(e.t)===d0?'today':dayStart(e.t)===d0+86400?'tomorrow':fDate(e.t,{weekday:'short'})}`:'–';
+  $('#mnow').innerHTML=`${moonSvg(il.phase)}<div><h3>${phaseName(il.phase)}</h3><div class="mute">${Math.round(il.fraction*100)}% lit · ${pos.alt>-MH0?`up now, ${Math.round(pos.alt)}° high in the ${compass16(pos.az)}`:'below the horizon now'}</div></div>
+    <div class="mfacts"><div><b>${evTxt(nr)}</b><span class="mute">next moonrise${nr?`, ${compass16(nr.az)} (${Math.round(nr.az)}°)`:''}</span></div>
+    <div><b>${evTxt(ns)}</b><span class="mute">next moonset${ns?`, ${compass16(ns.az)} (${Math.round(ns.az)}°)`:''}</span></div>
+    ${ph.slice(0,2).map(p=>`<div><b>${fDate(p.t)}, ${hhmm(p.t)}</b><span class="mute">${p.n.toLowerCase()}</span></div>`).join('')}</div>`;
+  let rows='<div class="mhead"><span>Day</span><span></span><span>Moonrise</span><span>Moonset</span></div>';
+  if(mSel==null||mSel<d0)mSel=d0;
+  const phT=[...nextPhases(d0),...nextPhases(d0+20*86400)];
+  for(let i=0;i<14;i++){const ds=d0+i*86400,de=ds+86400,r=ev.filter(e=>e.type==='rise'&&e.t>=ds&&e.t<de),st=ev.filter(e=>e.type==='set'&&e.t>=ds&&e.t<de);
+    const m=mIll(ds+43200),full=phT.some(p=>p.n==='Full moon'&&p.t>=ds&&p.t<de);
+    const cell=a=>a.length?a.map(e=>`<b>${hhmm(e.t)}</b><small>${compass16(e.az)} ${Math.round(e.az)}°</small>`).join(''):'<b>–</b><small>none this day</small>';
+    rows+=`<button class="mrow${ds===mSel?' sel':''}${full?' full':''}" data-day="${ds}"><span class="md">${i===0?'Today':i===1?'Tomorrow':fDate(ds,{weekday:'short'})}<small>${full?'Full moon':fDate(ds,{day:'numeric',month:'short'})}</small></span><span class="mi">${moonSvg(m.phase,'')}${Math.round(m.fraction*100)}%</span><span class="mt">${cell(r)}</span><span class="mt">${cell(st)}</span></button>`}
+  $('#mdays').innerHTML=rows;
+  moonPlan(ev)}
+function moonPlan(ev){
+  const sp=spotNow(),out=$('#mplan');
+  if(mmap){drawMoonMap(ev||moonEvents(sp.lat,sp.lon,mSel,mSel+86400))}
+  if(!msubj){out.innerHTML='<p class="mute">Tap the map where your subject is to find when the moon lines up with it.</p>';return}
+  const b=gcBear(sp,msubj),d=gcDist(sp,msubj),h=+mhgt||0;
+  /* angle up to the top of the subject, allowing for the earth's curve (with normal refraction) */
+  const tgt=Math.atan2(h-d*d/(2*6371000)*0.87,d)*R2D;
+  const key=[sp.lat,sp.lon,msubj.lat,msubj.lon,h,Math.floor(Date.now()/3600e3)].join(',');
+  if(mUps.key!==key){mUps={key,list:moonLineups(sp,b,tgt)}}
+  const L1=mUps.list;
+  out.innerHTML=`<p class="mute">Subject is <b>${fDist(d)}</b> away, bearing <b>${compass16(b)} ${b.toFixed(1)}°</b>${h?`, its top is <b>${tgt.toFixed(2)}°</b> above level from your spot`:''}. The moon is about 0.5° across, so ${d>2000?`at this distance it looks ${(d*Math.tan(0.52*D2R)).toFixed(0)} m wide behind the subject`:'it will look small next to a close subject: further away makes it look bigger'}.</p>`+
+    (L1.length?`<h3>When the moon lines up, next 60 days</h3><div class="mups">${L1.slice(0,12).map((x,i)=>`<div class="card mup${x.good?' best':''}"><b>${fDate(x.t,{weekday:'long',day:'numeric',month:'short'})}, ${hhmm(x.t)}</b><span class="mq">${x.good?'Lines up':'Near horizon'}</span>
+      <span class="mx">Moon ${x.rising?'rising':'setting'}, ${x.alt.toFixed(1)}° high${h?` (${x.alt>tgt?(x.alt-tgt).toFixed(1)+'° above the top':'behind the subject'})`:''} · ${x.lit}% lit · ${skyAt(x.sun)}</span></div>`).join('')}</div>
+      <p class="mute" style="font-size:13px">Times are when the moon is exactly in line with the subject. If a date doesn't suit, move your spot: a few steps sideways shifts the line, and stepping back makes the moon look bigger.</p>`
+     :`<p class="mute">The moon doesn't pass behind this subject near the horizon in the next 60 days from this spot. Try moving your spot so the subject sits between east-northeast and west-northwest through the south, where the moon rises and sets.</p>`)}
+/* scan 60 days: moments the moon's bearing crosses the subject's bearing while low in the sky */
+function moonLineups(sp,b,tgt){const out=[],u0=Math.floor(Date.now()/1000),step=240,lo=Math.min(-0.5,tgt-0.5),hi=Math.max(tgt,0)+8;
+  const dif=u=>{const p=mPos(u,sp.lat,sp.lon);return {d:((p.az-b+540)%360)-180,alt:p.alt}};
+  let pu=u0,pv=dif(u0);
+  for(let u=u0+step;u<u0+60*86400;u+=step){const v=dif(u);
+    if(Math.abs(pv.d)<20&&Math.abs(v.d)<20&&(pv.d<0)!==(v.d<0)&&Math.max(pv.alt,v.alt)>lo-1&&Math.min(pv.alt,v.alt)<hi+1){
+      const t=Math.round(pu+(u-pu)*(-pv.d)/(v.d-pv.d)),p=mPos(t,sp.lat,sp.lon);
+      if(p.alt>=lo&&p.alt<=hi){out.push({t,alt:p.alt,rising:v.alt>pv.alt,lit:Math.round(mIll(t).fraction*100),sun:sunAlt(t,sp.lat,sp.lon),good:p.alt>=tgt-0.3&&p.alt<=Math.max(tgt,0)+2.5})}}
+    pu=u;pv=v}
+  return out}
+function initMoonMap(){if(mmap||typeof L==='undefined')return;const sp=spotNow();
+  mmap=L.map('mmap',{zoomControl:true,attributionControl:true}).setView([sp.lat,sp.lon],11);
+  const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(mmap);
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+  L.control.layers({Map:osm,Satellite:sat},null,{position:'topright'}).addTo(mmap);
+  mL.lines=L.layerGroup().addTo(mmap);
+  const pin=c=>L.divIcon({className:'mpin '+c,html:'<span></span>',iconSize:null});
+  mL.spot=L.marker([sp.lat,sp.lon],{icon:pin('spot'),draggable:true,title:'Your shooting spot'}).addTo(mmap).on('dragend',e=>setSpot(e.target.getLatLng()));
+  mL.subj=L.marker([0,0],{icon:pin('subj'),draggable:true,title:'Foreground subject'}).on('dragend',e=>setSubj(e.target.getLatLng()));
+  if(msubj)mL.subj.setLatLng([msubj.lat,msubj.lon]).addTo(mmap);
+  mmap.on('click',e=>mPin==='spot'?setSpot(e.latlng):setSubj(e.latlng));
+  moonPlan();if(msubj)mmap.fitBounds(L.latLngBounds([[sp.lat,sp.lon],[msubj.lat,msubj.lon]]).pad(0.4),{maxZoom:15})}
+function drawMoonMap(ev){const sp=spotNow();mL.spot.setLatLng([sp.lat,sp.lon]);mL.lines.clearLayers();
+  const len=Math.max(8,msubj?gcDist(sp,msubj)/1000*1.6:0);
+  for(const e of ev.filter(e=>e.t>=mSel&&e.t<mSel+86400)){const c=e.type==='rise'?'#ff8a3d':'#4fc3f7';
+    L.polyline([[sp.lat,sp.lon],gcDest(sp.lat,sp.lon,e.az,len)],{color:c,weight:4,opacity:.95}).bindTooltip(`Moon${e.type} ${hhmm(e.t)}, ${Math.round(e.az)}°`,{sticky:true}).addTo(mL.lines)}
+  if(msubj)L.polyline([[sp.lat,sp.lon],[msubj.lat,msubj.lon]],{color:'#7c4dff',weight:3,dashArray:'7 6'}).addTo(mL.lines)}
+const rnd=x=>Math.round(x*1e5)/1e5;
+function setSpot(ll){mspot={lat:rnd(ll.lat),lon:rnd(ll.lng??ll.lon)};store.set('mspot',mspot);renderMoon()}
+function setSubj(ll){msubj={lat:rnd(ll.lat),lon:rnd(ll.lng??ll.lon)};store.set('msubj',msubj);if(mmap)mL.subj.setLatLng([msubj.lat,msubj.lon]).addTo(mmap);moonPlan()}
+$('#mdays').addEventListener('click',e=>{const b=e.target.closest('button[data-day]');if(!b)return;mSel=+b.dataset.day;
+  document.querySelectorAll('.mrow').forEach(x=>x.classList.toggle('sel',x===b));if(mmap){moonPlan();document.querySelector('#mmap').scrollIntoView({behavior:'smooth',block:'center'})}});
+document.querySelector('.mseg').addEventListener('click',e=>{const b=e.target.closest('button[data-pin]');if(!b)return;mPin=b.dataset.pin;
+  document.querySelectorAll('.mseg button').forEach(x=>x.setAttribute('aria-checked',x===b))});
+$('#mhgt').value=mhgt;$('#mhgt').addEventListener('change',e=>{mhgt=Math.max(0,+e.target.value||0);store.set('mhgt',mhgt);moonPlan()});
+$('#mclr').addEventListener('click',()=>{msubj=null;store.set('msubj',null);if(mmap)mL.subj.remove();moonPlan()});
+$('#mgps').addEventListener('click',()=>{if(!navigator.geolocation){alert('Location is not available in this browser.');return}const b=$('#mgps');b.textContent='Locating…';
+  navigator.geolocation.getCurrentPosition(p=>{b.textContent='Use my location as spot';setSpot({lat:p.coords.latitude,lng:p.coords.longitude});if(mmap)mmap.setView([mspot.lat,mspot.lon],Math.max(mmap.getZoom(),13))},
+    ()=>{b.textContent='Use my location as spot';alert('Could not get your location.')},{timeout:10000,enableHighAccuracy:true})});
 /* ---------- tabs ---------- */
-const TABS=['weather','sky','astro'];
+const TABS=['weather','sky','astro','moon'];
 function showTab(){let t=location.hash.slice(1);if(!TABS.includes(t))t=store.get('tab','weather');if(!TABS.includes(t))t='weather';
-  document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather'){drawChart();wmap.init();wmap.fit()}if(t==='astro'){amap.init();amap.fit()}}
+  document.body.dataset.tab=t;store.set('tab',t);for(const x of TABS)$('#t-'+x).setAttribute('aria-selected',x===t);if(t==='weather'){drawChart();wmap.init();wmap.fit()}if(t==='astro'){amap.init();amap.fit()}if(t==='moon'){initMoonMap();mmap?.invalidateSize()}}
 /* switch tabs without the page jumping: keep the tab bar where it is */
 function keepPlace(){const bar=document.querySelector('.tabbar');if(getComputedStyle(bar).position==='fixed'){scrollTo(0,0);return}
   const top=document.querySelector('header').offsetHeight;if(scrollY>top)scrollTo(0,top)}
