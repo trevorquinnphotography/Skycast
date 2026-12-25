@@ -131,6 +131,8 @@ header button{background:#ffffff1f;border-color:#ffffff40;color:#fff}
 .rbtn.r5{grid-template-columns:repeat(5,minmax(0,1fr))}.rbtn.r5 button{font-size:13px}
 @media(max-width:420px){.rbtn.r5{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .rbtn button[aria-pressed=true]{color:#fff;border-color:transparent}
+.rsky{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;font-size:14px;color:var(--mute)}.rsky span{flex-basis:100%}.rsky button{min-height:38px;padding:0 12px;font-size:13px;font-weight:600}
+.rsky button[aria-pressed=true]{background:#6b7785;color:#fff;border-color:transparent}
 .ev.past{border-color:var(--acc)}
 </style>
 <section class="wrap" data-tab="sky">
@@ -792,28 +794,32 @@ function nightDetail(n){
 
 /* ---------- seeing log ---------- */
 const SR=['Excellent','Good','Average','Poor','Bad'];
+const SKY={cloud:'Cloudy',mist:'Mist or fog'};
+const logged=o=>o&&(o.rating!=null||o.sky);
 let alog=store.get('alog',{});
 const akey=n=>`${(+place.lat).toFixed(2)},${(+place.lon).toFixed(2)}|${n.key}`;
 const seeIdx=a=>SEE.indexOf(seeCls(a));
 const t7Idx=v=>v?[0,0,0,1,1,2,2,3,4][v]:null;
 function saveNight(n,x,late){
-  const k=akey(n),o=alog[k];if(o&&(o.rating!=null||!late&&n.start<=Date.now()/1000))return;
+  const k=akey(n),o=alog[k];if(o&&(logged(o)||!late&&n.start<=Date.now()/1000))return;
   alog[k]={key:n.key,start:n.start,end:n.end,tz,place:place.name,lat:+place.lat,lon:+place.lon,rating:o?.rating??null,late:!!late,
     pred:{see:ok(x.see)?+x.see.toFixed(2):null,cls:ok(x.see)?seeIdx(x.see):null,t7:x.t7s??null,t7cls:t7Idx(x.t7s),tr:x.tr??null,t7t:x.t7t??null,jet:ok(x.jet)?Math.round(x.jet):null,tcwv:ok(x.tcwv)?Math.round(x.tcwv):null,aod:ok(x.aod)?+x.aod.toFixed(2):null,clear:x.score??null},savedAt:Math.round(Date.now()/1000)};
 }
-function pruneAlog(){const cut=Date.now()/1000-3*86400;for(const k in alog)if(alog[k].rating==null&&alog[k].end<cut)delete alog[k]}
+function pruneAlog(){const cut=Date.now()/1000-3*86400;for(const k in alog)if(!logged(alog[k])&&alog[k].end<cut)delete alog[k]}
 function seeRateRow(n){
   const k=akey(n),o=alog[k];
-  return `<div class="rate"><p>${o?.rating!=null?'Your seeing rating (tap to change)':'How was the seeing?'}</p><div class="rbtn r5">${SR.map((nm,i)=>{const on=o?.rating===i;return `<button data-arate="${esc(k)}" data-v="${i}" aria-pressed="${on}" ${on?`style="background:${SEE[i][2]}"`:''}>${nm}</button>`}).join('')}</div></div>`;
+  return `<div class="rate"><p>${o?.rating!=null?'Your seeing rating (tap to change)':o?.sky?`You logged: ${SKY[o.sky].toLowerCase()} (tap to change)`:'How was the seeing?'}</p><div class="rbtn r5">${SR.map((nm,i)=>{const on=o?.rating===i;return `<button data-arate="${esc(k)}" data-v="${i}" aria-pressed="${on}" ${on?`style="background:${SEE[i][2]}"`:''}>${nm}</button>`}).join('')}</div>
+    <div class="rsky"><span>Couldn't see the stars?</span>${Object.entries(SKY).map(([v,nm])=>`<button data-asky="${esc(k)}" data-v="${v}" aria-pressed="${o?.sky===v}">${nm}</button>`).join('')}</div></div>`;
 }
 function rateSeeing(k,v){
   let o=alog[k];
   if(!o){const n=nights().find(n=>akey(n)===k);if(!n)return;const x=nightDetail(n);if(!x)return;saveNight(n,x,true);o=alog[k];if(!o)return}
-  o.rating=o.rating===v?null:v;o.ratedAt=Math.round(Date.now()/1000);store.set('alog',alog);renderAstro();
+  if(typeof v==='string'){o.sky=o.sky===v?null:v;if(o.sky)o.rating=null}else{o.rating=o.rating===v?null:v;if(o.rating!=null)o.sky=null}
+  o.ratedAt=Math.round(Date.now()/1000);store.set('alog',alog);renderAstro();
 }
 function renderAlog(){
-  const L=Object.values(alog).filter(o=>o.rating!=null).sort((a,b)=>b.start-a.start);
-  if(!L.length){$('#alog').innerHTML='<div class="card mute">No seeing ratings yet. While it\'s dark, or the morning after, tap how the seeing was on that night\'s card above.</div>';return}
+  const A=Object.values(alog).filter(logged).sort((a,b)=>b.start-a.start),L=A.filter(o=>o.rating!=null),C=A.filter(o=>o.sky);
+  if(!A.length){$('#alog').innerHTML='<div class="card mute">No nights logged yet. While it\'s dark, or the morning after, tap how the seeing was on that night\'s card above, or tap Cloudy or Mist or fog if you couldn\'t see the stars.</div>';return}
   const stat=f=>{const v=L.filter(o=>o.pred[f]!=null);if(!v.length)return null;const d=v.map(o=>o.pred[f]-o.rating);
     return {n:v.length,exact:Math.round(d.filter(x=>x===0).length/v.length*100),near:Math.round(d.filter(x=>Math.abs(x)<=1).length/v.length*100),bias:d.reduce((a,b)=>a+b,0)/v.length}};
   const me=stat('cls'),t7=stat('t7cls');
@@ -824,20 +830,24 @@ function renderAlog(){
   const fdd=o=>{const d=new Date(Date.parse(o.key+'T12:00:00Z'));return [d.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}),d.toLocaleDateString('en',{weekday:'short',timeZone:'UTC'})]};
   const cell=(k,i,x='')=>`<div class="lc"><span class="lk">${k}</span><span class="lv" ${i==null?'':`style="color:${SEE[i][2]}"`}>${i==null?'<span class="mute">–</span>':SR[i]}</span>${x?`<span class="lx">${x}</span>`:''}</div>`;
   const pct=s=>s?s.exact+'%':'–';
-  const trend=[me&&me.n>=5?`Skycast: ${lean(me).toLowerCase()}.`:'',t7&&t7.n>=5?`7Timer: ${lean(t7).toLowerCase()}.`:''].filter(Boolean).join(' ')||(L.length<5?`Rate ${5-L.length} more night${5-L.length>1?'s':''} to see which forecast runs high or low.`:'');
+  const Cc=C.filter(o=>o.pred?.clear!=null),cAvg=Cc.length?Math.round(Cc.reduce((a,o)=>a+o.pred.clear,0)/Cc.length):null,cMiss=Cc.filter(o=>o.pred.clear>=45).length;
+  const cloudTxt=C.length?`${C.length} night${C.length>1?'s':''} logged as cloudy or misty`+(cAvg!=null?`: Skycast had given ${cAvg}% chance of clear sky on average${cMiss?`, and forecast mostly clear on ${cMiss}`:''}.`:'.'):'';
+  const trend=[me&&me.n>=5?`Skycast: ${lean(me).toLowerCase()}.`:'',t7&&t7.n>=5?`7Timer: ${lean(t7).toLowerCase()}.`:'',].filter(Boolean).join(' ')||(L.length<5?`Rate the seeing on ${5-L.length} more night${5-L.length>1?'s':''} to see which forecast runs high or low.`:'');
   $('#alog').innerHTML=`<div class="card">
-    <div class="lsum"><div><b>${L.length}</b><span>nights rated</span></div><div><b>${pct(me)}</b><span>Skycast right${me?`<br>${me.near}% within&nbsp;1`:''}</span></div><div><b>${pct(t7)}</b><span>7Timer right${t7?`<br>${t7.near}% within&nbsp;1`:'<br>no data yet'}</span></div></div>
-    ${trend?`<p class="ltrend">${esc(trend)}</p>`:''}
-    <ul class="lrows" style="--c:3">${L.slice(0,30).map(o=>`<li><div class="ld"><b>${fdd(o)[0]}</b><span>${fdd(o)[1]}<br>${esc(o.place)}</span></div>${cell('Skycast',o.pred.cls,o.pred.see!=null?'~'+o.pred.see.toFixed(1)+'″':'')}${cell('7Timer',o.pred.t7cls)}${cell('You',o.rating)}</li>`).join('')}</ul>
-    ${L.length>30?`<p class="mute">Showing the latest 30 of ${L.length}. Export includes them all.</p>`:''}
+    <div class="lsum"><div><b>${L.length}</b><span>seeing ratings${C.length?`<br>+${C.length} cloudy or misty`:''}</span></div><div><b>${pct(me)}</b><span>Skycast right${me?`<br>${me.near}% within&nbsp;1`:''}</span></div><div><b>${pct(t7)}</b><span>7Timer right${t7?`<br>${t7.near}% within&nbsp;1`:'<br>no data yet'}</span></div></div>
+    ${trend||cloudTxt?`<p class="ltrend">${esc([trend,cloudTxt].filter(Boolean).join(' '))}</p>`:''}
+    <ul class="lrows" style="--c:3">${A.slice(0,30).map(o=>`<li><div class="ld"><b>${fdd(o)[0]}</b><span>${fdd(o)[1]}<br>${esc(o.place)}</span></div>${o.sky
+      ?`<div class="lc"><span class="lk">Forecast</span><span class="lv">${o.pred?.clear!=null?o.pred.clear+'%':'–'}</span><span class="lx">chance clear</span></div><div class="lc"><span class="lk">7Timer</span><span class="lv"><span class="mute">–</span></span></div><div class="lc"><span class="lk">You</span><span class="lv" style="color:var(--mute)">${SKY[o.sky]}</span></div>`
+      :`${cell('Skycast',o.pred?.cls,o.pred?.see!=null?'~'+o.pred.see.toFixed(1)+'″':'')}${cell('7Timer',o.pred?.t7cls)}${cell('You',o.rating)}`}</li>`).join('')}</ul>
+    ${A.length>30?`<p class="mute">Showing the latest 30 of ${A.length}. Export includes them all.</p>`:''}
     <div class="lacts"><button id="aexp">Export</button><button id="acopy">Copy</button><button id="aclr" class="ghost">Clear</button></div><p class="mute" id="amsg" aria-live="polite" style="margin:8px 0 0"></p></div>`;
 }
 function acsv(){
-  const cols=['night_of','place','lat','lon','dark_start_utc','dark_end_utc','skycast_seeing_arcsec','skycast_seeing','7timer_seeing_1to8','7timer_seeing','transparency_score','7timer_transparency_1to8','jet_stream_kmh','water_vapour_kg_m2','aerosol_aod','clear_chance_pct','your_seeing','rated_without_saved_forecast'];
+  const cols=['night_of','place','lat','lon','dark_start_utc','dark_end_utc','skycast_seeing_arcsec','skycast_seeing','7timer_seeing_1to8','7timer_seeing','transparency_score','7timer_transparency_1to8','jet_stream_kmh','water_vapour_kg_m2','aerosol_aod','clear_chance_pct','your_seeing','your_sky','rated_without_saved_forecast'];
   const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
   const iso=u=>u?new Date(u*1000).toISOString().slice(0,16):'';
-  return [cols.join(',')].concat(Object.values(alog).filter(o=>o.rating!=null).sort((a,b)=>a.start-b.start).map(o=>{const p=o.pred;
-    return [o.key,o.place,o.lat,o.lon,iso(o.start),iso(o.end),p.see,p.cls!=null?SR[p.cls]:'',p.t7,p.t7cls!=null?SR[p.t7cls]:'',p.tr,p.t7t,p.jet,p.tcwv,p.aod,p.clear,SR[o.rating],o.late?'yes':'no'].map(q).join(',')})).join('\n');
+  return [cols.join(',')].concat(Object.values(alog).filter(logged).sort((a,b)=>a.start-b.start).map(o=>{const p=o.pred||{};
+    return [o.key,o.place,o.lat,o.lon,iso(o.start),iso(o.end),p.see,p.cls!=null?SR[p.cls]:'',p.t7,p.t7cls!=null?SR[p.t7cls]:'',p.tr,p.t7t,p.jet,p.tcwv,p.aod,p.clear,o.rating!=null?SR[o.rating]:'',o.sky?SKY[o.sky]:'',o.late?'yes':'no'].map(q).join(',')})).join('\n');
 }
 const nlabel=s=>s>=70?'Clear':s>=45?'Partly clear':s>=20?'Breaks possible':'Cloudy';
 const dur=s=>`${Math.floor(s/3600)}h ${String(Math.round(s%3600/60)).padStart(2,'0')}m`;
@@ -960,13 +970,13 @@ function renderAll(){
   renderSky();renderAstro();renderMoon();renderStrip(hs,i);renderDays();drawChart();renderSources(hs,i);
 }
 
-$('#nights').addEventListener('click',e=>{const b=e.target.closest('button[data-arate]');if(b)rateSeeing(b.dataset.arate,+b.dataset.v)});
+$('#nights').addEventListener('click',e=>{const b=e.target.closest('button[data-arate]');if(b)return rateSeeing(b.dataset.arate,+b.dataset.v);const c=e.target.closest('button[data-asky]');if(c)rateSeeing(c.dataset.asky,c.dataset.v)});
 let aclrArmed=false;
 $('#alog').addEventListener('click',async e=>{const id=e.target.id,msg=$('#amsg');
   if(id==='aexp'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([acsv()],{type:'text/csv'}));a.download='skycast-seeing-log.csv';document.body.appendChild(a);a.click();a.remove()}
   if(id==='acopy'){try{await navigator.clipboard.writeText(acsv());msg.textContent='Copied. Paste it into a note or email to keep a copy.'}catch{msg.textContent='Copy was blocked by the browser. Try Export instead.'}}
   if(id==='aclr'){if(!aclrArmed){aclrArmed=true;e.target.textContent='Tap again to clear';setTimeout(()=>{aclrArmed=false;const b=$('#aclr');if(b)b.textContent='Clear'},4000);return}
-    for(const k in alog)if(alog[k].rating!=null)delete alog[k];store.set('alog',alog);aclrArmed=false;renderAstro()}});
+    for(const k in alog)if(logged(alog[k]))delete alog[k];store.set('alog',alog);aclrArmed=false;renderAstro()}});
 $('#days').addEventListener('click',e=>{const b=e.target.closest('button.day');if(!b)return;openDay=openDay===b.dataset.day?null:b.dataset.day;renderDays();if(openDay)b.isConnected||document.querySelector(`button.day[data-day="${openDay}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'})});
 
 /* ---------- maps: radar + model grids (rain, cloud, wind) ---------- */
