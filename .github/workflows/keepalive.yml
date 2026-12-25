@@ -1,0 +1,46 @@
+name: Keep scheduled jobs running
+
+# GitHub switches off scheduled jobs in a public repository after 60 days with
+# no activity on the main branch. This runs once a month: it makes sure the
+# radar and forecast-map jobs are switched on, and if nothing has been committed
+# to main for 30 days it commits a one-line date stamp so the clock resets.
+on:
+  schedule:
+    - cron: "23 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Make sure the scheduled jobs are switched on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in radar.yml model.yml keepalive.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" && echo "enabled $wf" || echo "could not enable $wf"
+          done
+
+      - name: Add a date stamp if main has been quiet for 30 days
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          days=$(( (now - last) / 86400 ))
+          echo "Last commit on main was $days days ago"
+          if [ "$days" -ge 30 ]; then
+            date -u +"Scheduled jobs last kept alive: %Y-%m-%d" > .github/keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive.txt
+            git commit -m "Keep scheduled jobs running"
+            git push
+          fi
